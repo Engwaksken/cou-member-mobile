@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
@@ -67,7 +67,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'service_attended': _service.text.trim(),
         'church_zone_id': _zoneId ?? 0,
       });
-      session.updateMember(Map<String, dynamic>.from(data['member'] as Map? ?? {}));
+      session.updateMember(asMap(data['member']));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(asText(data['message'], 'Profile updated.'))));
       Navigator.pop(context, true);

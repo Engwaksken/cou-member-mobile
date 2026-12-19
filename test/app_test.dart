@@ -4,7 +4,7 @@ import 'package:cou_member_app/core/api_client.dart';
 import 'package:cou_member_app/core/push.dart';
 import 'package:cou_member_app/core/session.dart';
 import 'package:cou_member_app/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,6 +26,10 @@ class MemoryTokenStore implements TokenStore {
 
 const validToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const member = {'id': 1, 'member_no': 'RCOU-2026-0001', 'pledge_no': 'P-001', 'full_name': 'Mary Member'};
+/// Lydia is a member who is also a leader on the website, so she confirms sign-in with an emailed code.
+const leaderToken = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+const leaderChallenge = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+const leader = {'id': 2, 'member_no': 'RCOU-2026-0002', 'pledge_no': 'P-002', 'full_name': 'Lydia Leader'};
 
 /// Bodies sent to update_profile, for assertions.
 final updatedProfiles = <Map<String, dynamic>>[];
@@ -39,7 +43,8 @@ var notificationsRead = false;
 /// Mary's password on the fake server; reset_password changes it.
 var memberPassword = 'Member@123';
 
-/// Fake API: accepts RCOU-2026-0001 or P-001 with [memberPassword]; reset code 123456.
+/// Fake API: accepts RCOU-2026-0001 (not the pledge number P-001) with [memberPassword]; reset code 123456.
+/// Leader Lydia signs in with RCOU-2026-0002 / Leader@123 and the emailed code 246810.
 http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   final action = request.url.queryParameters['action'];
   http.Response json(int status, Map<String, dynamic> body) =>
@@ -47,9 +52,18 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
 
   if (action == 'login') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final okId = ['RCOU-2026-0001', 'P-001'].contains(body['identifier']);
+    final okId = body['identifier'] == 'RCOU-2026-0001';
     if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member});
-    return json(401, {'success': false, 'message': 'The membership/pledge number or password is incorrect.'});
+    if (body['identifier'] == 'RCOU-2026-0002' && body['password'] == 'Leader@123') {
+      return json(200, {'success': true, 'requires_code': true, 'challenge': leaderChallenge, 'masked_email': 'ly***@example.test', 'message': 'We emailed a 6-digit sign-in code to ly***@example.test.'});
+    }
+    return json(401, {'success': false, 'message': 'The membership number or password is incorrect.'});
+  }
+  if (action == 'verify_login_code') {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    if (body['challenge'] != leaderChallenge) return json(410, {'success': false, 'message': 'This sign-in has expired. Please sign in again.'});
+    if (body['code'] != '246810') return json(422, {'success': false, 'message': 'Incorrect code. 4 attempt(s) remaining.'});
+    return json(200, {'success': true, 'token': leaderToken, 'member': leader});
   }
   if (action == 'forgot_password') {
     return json(200, {'success': true, 'message': 'A 6-digit code has been sent.'});
@@ -61,7 +75,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
     return json(200, {'success': true, 'message': 'Your password was reset.'});
   }
   final auth = request.headers['Authorization'];
-  if (expireToken || auth != 'Bearer $validToken') {
+  if (expireToken || (auth != 'Bearer $validToken' && auth != 'Bearer $leaderToken')) {
     return json(401, {'success': false, 'message': 'Your session has expired. Please sign in again.'});
   }
   return switch (action) {
@@ -156,7 +170,7 @@ void main() {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text('Membership number'), findsOneWidget);
   });
 
   testWidgets('asks for both fields before contacting the server', (tester) async {
@@ -165,7 +179,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
-    expect(find.text('Enter your membership or pledge number.'), findsOneWidget);
+    expect(find.text('Enter your membership number.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -184,21 +198,53 @@ void main() {
     expect(find.text('Harvest Sunday'), findsOneWidget);
   });
 
-  testWidgets('signs in with a pledge number', (tester) async {
+  testWidgets('a plain member signs in with no code', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0001', 'Member@123');
+    expect(find.byKey(const Key('loginCode')), findsNothing);
+    expect(session.status, SessionStatus.signedIn);
+  });
+
+  testWidgets('a member with another role confirms sign-in with the emailed code', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0002', 'Leader@123');
+
+    expect(session.status, SessionStatus.signedOut);
+    expect(find.text('We emailed a 6-digit sign-in code to ly***@example.test.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('loginCode')), '111111');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+    expect(find.text('Incorrect code. 4 attempt(s) remaining.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('loginCode')), '246810');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+    expect(session.status, SessionStatus.signedIn);
+    expect((session.store as MemoryTokenStore).token, leaderToken);
+    expect(session.member['full_name'], 'Lydia Leader');
+    expect(find.byKey(const Key('loginCode')), findsNothing);
+  });
+
+  testWidgets('a pledge number does not sign in', (tester) async {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await signIn(tester, '  P-001 ', 'Member@123');
-    expect(find.text('Welcome back, Mary'), findsOneWidget);
+    expect(session.status, SessionStatus.signedOut);
+    expect(find.text('The membership number or password is incorrect.'), findsOneWidget);
   });
 
   testWidgets('shows the server message for a wrong password', (tester) async {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    await signIn(tester, 'P-001', 'wrong');
+    await signIn(tester, 'RCOU-2026-0001', 'wrong');
     expect(session.status, SessionStatus.signedOut);
-    expect(find.text('The membership/pledge number or password is incorrect.'), findsOneWidget);
+    expect(find.text('The membership number or password is incorrect.'), findsOneWidget);
   });
 
   testWidgets('restores a saved sign-in', (tester) async {
@@ -213,7 +259,7 @@ void main() {
     final session = makeSession(savedToken: 'b' * 64);
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text('Membership number'), findsOneWidget);
     expect((session.store as MemoryTokenStore).token, isNull);
   });
 
@@ -229,7 +275,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
     expect(find.text('Your session has ended. Please sign in again.'), findsOneWidget);
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text('Membership number'), findsOneWidget);
   });
 
   testWidgets('sign out from the profile tab returns to sign-in', (tester) async {
@@ -245,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text('Membership number'), findsOneWidget);
     expect((session.store as MemoryTokenStore).token, isNull);
   });
 
@@ -303,11 +349,11 @@ void main() {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    await tester.enterText(find.byKey(const Key('identifier')), 'P-001');
+    await tester.enterText(find.byKey(const Key('identifier')), 'RCOU-2026-0001');
     await tester.tap(find.byKey(const Key('forgotPassword')));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(TextFormField, 'P-001'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'RCOU-2026-0001'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sendCode')));
     await tester.pumpAndSettle();
     expect(find.text('A 6-digit code has been sent.'), findsOneWidget);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/format.dart';
@@ -51,7 +51,7 @@ class _OrderOfServiceViewState extends State<OrderOfServiceView> {
       load: () => api.get('order_of_service', {if (_selectedId != null) 'id': '$_selectedId'}),
       builder: (context, data) {
         final orders = List<Map<String, dynamic>>.from(data['orders'] as List? ?? []);
-        final order = data['order'] == null ? null : Map<String, dynamic>.from(data['order'] as Map);
+        final order = data['order'] == null ? null : asMap(data['order']);
         if (order == null) return const MessageView(icon: Icons.format_list_numbered, message: 'No order of service has been published yet.');
         final items = List<Map<String, dynamic>>.from(order['items'] as List? ?? []);
         return ListView(
@@ -205,7 +205,7 @@ class HymnScreen extends StatelessWidget {
       body: RemoteView(
         load: () => api.get('hymn', {'id': '$hymnId'}),
         builder: (context, data) {
-          final h = Map<String, dynamic>.from(data['hymn'] as Map);
+          final h = asMap(data['hymn']);
           final details = {
             'Hymn book': h['hymn_book'],
             'Language': h['language'],

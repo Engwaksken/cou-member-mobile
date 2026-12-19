@@ -41,11 +41,12 @@ void main() {
     expect(session.status, SessionStatus.signedOut);
   }, skip: skip);
 
-  test('signs in with the pledge number', () async {
+  test('refuses the pledge number', () async {
     final session = newSession();
-    await session.signIn(pledgeNo, password);
-    expect(session.member['pledge_no'], pledgeNo);
-    await session.signOut();
+    await expectLater(
+      session.signIn(pledgeNo, password),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 401)),
+    );
   }, skip: skip);
 
   test('rejects a wrong password with the server message', () async {

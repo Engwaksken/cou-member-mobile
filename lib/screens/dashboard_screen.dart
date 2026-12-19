@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/format.dart';
@@ -24,9 +24,9 @@ class DashboardScreen extends StatelessWidget {
       body: RemoteView(
         load: () => api.get('dashboard'),
         builder: (context, data) {
-          final member = Map<String, dynamic>.from(data['member'] as Map? ?? {});
+          final member = asMap(data['member']);
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
-          final pledges = Map<String, dynamic>.from(data['pledges'] as Map? ?? {});
+          final pledges = asMap(data['pledges']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
           final programs = List<Map<String, dynamic>>.from(data['programs'] as List? ?? []);
           return ListView(

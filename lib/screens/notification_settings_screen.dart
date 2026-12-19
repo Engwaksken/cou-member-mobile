@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
@@ -60,7 +60,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         load: _load,
         builder: (context, data) {
           final categories = List<Map<String, dynamic>>.from(data['categories'] as List? ?? []);
-          final channels = Map<String, dynamic>.from(data['channels'] as Map? ?? {});
+          final channels = asMap(data['channels']);
           bool available(String ch) => (channels[ch] as Map?)?['available'] == true;
           final notes = [
             for (final (ch, label, icon) in _channels)

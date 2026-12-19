@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
+import 'format.dart';
 
 /// Where the sign-in token is kept between app launches.
 abstract class TokenStore {
@@ -23,6 +24,15 @@ class SecureTokenStore implements TokenStore {
 
   @override
   Future<void> clear() => _storage.delete(key: _key);
+}
+
+/// A sign-in waiting for the code emailed to the member.
+class PendingSignIn {
+  const PendingSignIn({required this.challenge, required this.maskedEmail, required this.message});
+
+  final String challenge;
+  final String maskedEmail;
+  final String message;
 }
 
 enum SessionStatus { loading, signedOut, signedIn }
@@ -62,7 +72,7 @@ class Session extends ChangeNotifier {
     api.token = saved;
     try {
       final data = await api.get('me');
-      member = Map<String, dynamic>.from(data['member'] as Map);
+      member = asMap(data['member']);
       _set(SessionStatus.signedIn);
       onSignedIn?.call();
     } on ApiException catch (e) {
@@ -79,12 +89,38 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> signIn(String identifier, String password) async {
+  /// Signs in with a membership number. Returns a [PendingSignIn] when the server asks for the emailed
+  /// code (members who also hold another role), otherwise null once signed in.
+  Future<PendingSignIn?> signIn(String identifier, String password) async {
     final data = await api.post('login', {
       'identifier': identifier.trim(),
       'password': password,
       'device_name': 'Mobile app (${defaultTargetPlatform.name})',
     });
+    if (data['requires_code'] == true) {
+      return PendingSignIn(
+        challenge: '${data['challenge']}',
+        maskedEmail: '${data['masked_email'] ?? ''}',
+        message: '${data['message'] ?? 'We emailed you a sign-in code.'}',
+      );
+    }
+    await _signedIn(data);
+    return null;
+  }
+
+  /// Finishes a sign-in with the code from the email.
+  Future<void> verifyCode(PendingSignIn pending, String code) async {
+    final data = await api.post('verify_login_code', {'challenge': pending.challenge, 'code': code.trim()});
+    await _signedIn(data);
+  }
+
+  /// Emails a new code for a pending sign-in; returns the server's message.
+  Future<String> resendCode(PendingSignIn pending) async {
+    final data = await api.post('resend_login_code', {'challenge': pending.challenge});
+    return '${data['message'] ?? 'A new code was sent.'}';
+  }
+
+  Future<void> _signedIn(Map<String, dynamic> data) async {
     final token = data['token'] as String;
     api.token = token;
     try {
@@ -93,7 +129,7 @@ class Session extends ChangeNotifier {
       // Stay signed in for this launch even if the device cannot save the token.
       debugPrint('Could not save the sign-in: $e');
     }
-    member = Map<String, dynamic>.from(data['member'] as Map);
+    member = asMap(data['member']);
     notice = null;
     _set(SessionStatus.signedIn);
     onSignedIn?.call();

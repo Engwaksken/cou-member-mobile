@@ -26,3 +26,7 @@ String formatTime(Object? value) {
   final text = asText(value);
   return text.length >= 5 ? text.substring(0, 5) : text;
 }
+
+/// Map from a JSON value. PHP sends an empty array as `[]`, not `{}`, so a list or anything else
+/// becomes an empty map instead of failing a cast.
+Map<String, dynamic> asMap(Object? value) => value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};

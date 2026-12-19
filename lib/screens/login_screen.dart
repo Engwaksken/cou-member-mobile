@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
@@ -6,8 +6,9 @@ import '../core/config.dart';
 import '../core/session.dart';
 import '../widgets/ui.dart';
 import 'forgot_password_screen.dart';
+import 'verify_code_screen.dart';
 
-/// Sign in with a membership number or pledge number and the member's portal password.
+/// Sign in with a membership number and the member's portal password. Pledge numbers do not sign in.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -37,7 +38,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await context.read<Session>().signIn(_identifier.text, _password.text);
+      final pending = await context.read<Session>().signIn(_identifier.text, _password.text);
+      if (pending != null && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VerifyCodeScreen(pending: pending)));
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -62,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Text('Welcome', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Sign in with your membership or pledge number.', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text('Sign in with your membership number.', style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 20),
             if (notice != null && _error == null) FormAlert(text: notice, color: scheme.secondaryContainer),
             if (_error != null) FormAlert(text: _error!, color: scheme.errorContainer, icon: Icons.error_outline),
@@ -73,11 +77,11 @@ class _LoginScreenState extends State<LoginScreen> {
               autocorrect: false,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
-                labelText: 'Membership or pledge number',
-                hintText: 'e.g. RCOU-2026-0001 or P-001',
+                labelText: 'Membership number',
+                hintText: 'e.g. RCOU-2026-0001',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your membership or pledge number.' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your membership number.' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
