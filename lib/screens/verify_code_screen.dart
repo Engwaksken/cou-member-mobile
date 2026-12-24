@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/session.dart';
+import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart' show FormAlert;
 
@@ -99,6 +100,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
           ),
           const SizedBox(height: 20),
           FilledButton(
+            style: authButtonStyle,
             key: const Key('verifyCode'),
             onPressed: _busy ? null : _verify,
             child: _busy ? SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: scheme.primary)) : const Text('Verify and sign in'),

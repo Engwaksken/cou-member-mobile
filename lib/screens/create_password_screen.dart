@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/session.dart';
+import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart' show FormAlert;
 import 'profile_screen.dart' show validateNewPassword;
@@ -109,7 +110,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
               validator: (v) => v != _new.text ? 'The passwords do not match.' : null,
             ),
             const SizedBox(height: 20),
-            FilledButton(key: const Key('savePassword'), onPressed: _busy ? null : _submit, child: Text(_busy ? 'Saving...' : 'Save and continue')),
+            FilledButton(style: authButtonStyle, key: const Key('savePassword'), onPressed: _busy ? null : _submit, child: Text(_busy ? 'Saving...' : 'Save and continue')),
             const SizedBox(height: 8),
             TextButton(onPressed: _busy ? null : session.signOut, child: const Text('Sign out')),
           ],

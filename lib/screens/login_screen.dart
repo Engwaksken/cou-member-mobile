@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/config.dart';
 import '../core/session.dart';
+import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'forgot_password_screen.dart';
 import 'verify_code_screen.dart';
@@ -116,6 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 4),
             FilledButton(
+              style: authButtonStyle,
               key: const Key('signIn'),
               onPressed: _busy ? null : _submit,
               child: _busy
