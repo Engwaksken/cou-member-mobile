@@ -6,45 +6,74 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
+import 'faith_views.dart';
 import 'home_shell.dart';
 import 'notifications_screen.dart';
+import 'prayer_views.dart';
+import 'word_views.dart';
+import 'worship_screen.dart';
 
-/// Home: welcome, daily Bible verse, pledge summary, latest announcements and upcoming programs.
+/// Home: welcome, the Word for today and the latest service summary first, then announcements,
+/// upcoming programs and last the member's pledges.
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onOpenTab});
+  const DashboardScreen({super.key, required this.onOpen});
 
-  /// Switches the bottom navigation tab (1 = Giving, 3 = Church).
-  final void Function(int index) onOpenTab;
+  /// Shows another part of the app (and an inner tab).
+  final void Function(Section section, [int? tab]) onOpen;
 
   @override
   Widget build(BuildContext context) {
     final api = context.read<Session>().api;
     return Scaffold(
-      appBar: AppBar(leading: const MenuButton(), title: const Text('Home'), actions: const [NotificationBell()]),
+      appBar: AppBar(
+        leading: const MenuButton(),
+        title: const Text('Home'),
+        actions: const [NotificationBell()],
+      ),
       body: RemoteView(
         load: () => api.get('dashboard'),
         builder: (context, data) {
+          final account = context.watch<Session>().account;
           final member = asMap(data['member']);
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
+          final summary = asMap(data['service_summary']);
+          final prayer = asMap(data['prayer']);
+          final devotional = asMap(data['devotional']);
           final pledges = asMap(data['pledges']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
           final programs = List<Map<String, dynamic>>.from(data['programs'] as List? ?? []);
+          final reading = asMap(data['word_reading']);
+          final summaryDate = DateTime.tryParse(asText(summary['service_date']));
+          final stories = _Stories(
+            onOpen: onOpen,
+            unreadWord: reading.isNotEmpty && reading['read_today'] != true,
+            newDevotional: devotional.isNotEmpty && asMap(devotional['amen'])['mine'] != true,
+            newSummary: summaryDate != null && DateTime.now().difference(summaryDate).inDays <= 7,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              _Welcome(member: member),
-              if (verses.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                for (final (i, v) in verses.indexed) _VerseCard(verse: v, featured: i == 0),
+              _Welcome(member: member, account: account),
+              stories,
+              // The server puts the Word for today first.
+              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, reading: asMap(data['word_reading']), amen: data['word_amen'], onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
+              if (prayer.isNotEmpty) PrayNowCard(prayer: prayer, onMore: () => onOpen(Section.worship, WorshipScreen.prayersTab)),
+              if (devotional.isNotEmpty) ...[
+                SectionTitle("Today's devotional", trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.growTab), child: const Text('All'))),
+                FaithCard(item: devotional),
               ],
-              SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpenTab(1), child: const Text('View'))),
-              _PledgeSummary(pledges: pledges),
-              SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpenTab(3), child: const Text('All'))),
+              if (summary.isNotEmpty) ...[
+                SectionTitle('From our last service', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
+                ServiceSummaryCard(summary: summary),
+              ],
+              SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpen(Section.church, 0), child: const Text('All'))),
               if (announcements.isEmpty) const EmptyNote(icon: Icons.notifications_none, text: 'No announcements right now.'),
               for (final a in announcements) _AnnouncementCard(announcement: a),
               const SectionTitle('Upcoming programs'),
               if (programs.isEmpty) const EmptyNote(icon: Icons.event_busy, text: 'No upcoming programs.'),
               for (final p in programs) _ProgramCard(program: p),
+              SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
+              _PledgeSummary(pledges: pledges),
             ],
           );
         },
@@ -54,104 +83,110 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.member});
+  const _Welcome({required this.member, required this.account});
 
   final Map<String, dynamic> member;
+  final Account account;
 
   @override
   Widget build(BuildContext context) {
-    final firstName = asText(member['full_name'], 'Member').split(' ').first;
+    final firstName = asText(member['full_name'], account.fullName.isEmpty ? 'friend' : account.fullName).split(' ').first;
+    final role = account.role;
     Widget tag(String text) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)),
-          child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          decoration: BoxDecoration(color: AppColors.field, borderRadius: BorderRadius.circular(20)),
+          child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.purple)),
         );
-    return BrandPanel(
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Good morning' : (hour < 17 ? 'Good afternoon' : 'Good evening');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text('$greeting, $firstName', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700, height: 1.2)),
+                const SizedBox(height: 3),
                 Text(
-                  formatDate(DateTime.now().toIso8601String(), 'EEEE, d MMMM').toUpperCase(),
-                  style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: .8),
+                  formatDate(DateTime.now().toIso8601String(), 'EEEE, d MMMM'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
-                const SizedBox(height: 6),
-                Text('Welcome back, $firstName', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.2)),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    tag('Member No: ${asText(member['member_no'], '-')}'),
-                    if (asText(member['pledge_no']).isNotEmpty) tag('Pledge No: ${member['pledge_no']}'),
-                  ],
-                ),
+                ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      tag('Member No: ${asText(member['member_no'], '-')}'),
+                      if (role.isNotEmpty && role.toLowerCase() != 'member') tag(role),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: Image.asset('assets/icons/logo.png', width: 46, height: 46, cacheWidth: 138),
-          ),
+          const ChurchLogo(size: 52),
         ],
       ),
     );
   }
 }
 
-class _VerseCard extends StatelessWidget {
-  const _VerseCard({required this.verse, required this.featured});
+/// Circles for what members open most, four to a row so all are in view. A gold ring means there is something new.
+class _Stories extends StatelessWidget {
+  const _Stories({required this.onOpen, required this.unreadWord, required this.newSummary, required this.newDevotional});
 
-  final Map<String, dynamic> verse;
-  final bool featured;
+  final void Function(Section section, [int? tab]) onOpen;
+  final bool unreadWord;
+  final bool newSummary;
+  final bool newDevotional;
 
   @override
   Widget build(BuildContext context) {
-    final isToday = asText(verse['display_date']) == DateTime.now().toIso8601String().substring(0, 10);
-    return Card(
-      color: featured ? const Color(0xFFFFFBF1) : null,
-      shape: featured
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: BorderSide(color: AppColors.gold.withValues(alpha: .45)),
-            )
-          : null,
-      child: Padding(
-        padding: EdgeInsets.all(featured ? 20 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final items = <(IconData, String, Section, int, bool)>[
+      (Icons.auto_stories_outlined, 'Word', Section.worship, WorshipScreen.wordTab, unreadWord),
+      (Icons.volunteer_activism_outlined, 'Pray', Section.worship, WorshipScreen.prayersTab, false),
+      (Icons.church_outlined, 'Sunday', Section.worship, WorshipScreen.summariesTab, newSummary),
+      (Icons.spa_outlined, 'Grow', Section.worship, WorshipScreen.growTab, newDevotional),
+      (Icons.event_outlined, 'Programs', Section.church, 1, false),
+      (Icons.campaign_outlined, 'News', Section.church, 0, false),
+      (Icons.forum_outlined, 'Testimonies', Section.worship, WorshipScreen.testimoniesTab, false),
+      (Icons.school_outlined, 'Education', Section.church, 3, false),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(
+        builder: (context, box) => Wrap(
+          runSpacing: 10,
           children: [
-            if (featured)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.auto_stories_outlined, color: AppColors.gold, size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isToday ? 'VERSE OF THE DAY' : 'BIBLE VERSE',
-                        style: const TextStyle(color: AppColors.goldText, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 1),
+            for (final (icon, label, section, tab, isNew) in items)
+              InkWell(
+                key: Key('story-$label'),
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => onOpen(section, tab),
+                child: SizedBox(
+                  width: box.maxWidth >= 720 ? 90 : box.maxWidth / 4,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 62,
+                        height: 62,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: isNew ? AppColors.gold : AppColors.outline, width: isNew ? 3 : 1.5)),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: isNew ? AppColors.purple : Colors.white),
+                          child: Icon(icon, color: isNew ? Colors.white : AppColors.purple, size: 25),
+                        ),
                       ),
-                    ),
-                    Icon(Icons.format_quote_rounded, color: AppColors.gold.withValues(alpha: .6), size: 30),
-                  ],
+                      const SizedBox(height: 6),
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                    ],
+                  ),
                 ),
               ),
-            Text(
-              asText(verse['verse_text']),
-              style: TextStyle(fontFamily: 'serif', fontSize: featured ? 18.5 : 16, fontStyle: FontStyle.italic, height: 1.55, color: const Color(0xFF2A2233)),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '— ${asText(verse['reference'])} (${asText(verse['translation'])})',
-              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.purple, fontSize: 14.5),
-            ),
           ],
         ),
       ),

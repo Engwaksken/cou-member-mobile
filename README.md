@@ -1,12 +1,18 @@
 # COU Member App
 
-Flutter app for church members. Members sign in with their **membership number or pledge number**
-and the same password they use on the church member website.
+Flutter app for church members. Members sign in with their **member number or pledge number** and the same password they
+use on the church website. The first time, they use the starting password, confirm the phone number the church has for them
+and create their own password before anything else opens. Members who also hold another role (leaders, staff) enter a 6-digit
+code emailed to them.
 
 ## What members can do
-- **Home:** welcome, daily Bible verse, pledge summary, latest announcements, upcoming programs
-- **Giving:** their own pledges (with payment history), tithe, thanksgiving and contributions. Offertory and Good Samaritan are collected in the basket.
-- **Worship:** Order of Service (with links to hymns) and Church of Uganda hymns
+- **Home:** the Word for Today (verse, reflection and prayer) with the member's reading week ("Amen, I have read it"),
+  today's prayer and devotional, the latest service summary, announcements, upcoming programs and their pledge summary.
+- **Word:** Word for Today with earlier verses, Prayers, Service Summaries, Grow in Faith, Testimonies, Prayer Requests,
+  Order of Service (with links to songs) and Church Songs.
+- **Pledges:** their own pledges with payment history, and their project and event contributions. Tithe, thanksgiving,
+  offertory and Good Samaritan giving is deliberately not shown to members.
+- **Prayer time:** a popup at the member's own prayer times and days (Profile > Notification settings).
 - **Church:** announcements, upcoming programs, Health and Education department tips
 - **Profile:** their details, change password (also changes the website password), sign out
 
@@ -19,13 +25,16 @@ and the same password they use on the church member website.
   from 8 am, a short push on Sunday from 7 am before service, and programs and events the day before). New members get push and email on and SMS off, except reminders, which
   keep SMS on as the website already texted them.
 
-The app is read-only apart from signing in/out, editing the profile and changing or resetting the password.
+Members can also edit their profile, change or reset their password, send testimonies and prayer requests and choose their reminders.
 
 ## Server
 The app talks to the member API in the church website repository (`api/member/`). Before the app is used:
 1. Deploy the website code that contains `api/member/`.
 2. Run `database/member_mobile_api.sql` on the database (and `database/member_content.sql` for verses, hymns,
    Order of Service and tips).
+3. Run `mobile_app_login_codes.sql` (emailed sign-in codes) and, for the Word, prayer and fellowship pages,
+   `word_and_finance_access.sql`, `member_word_reads.sql`, `member_amens.sql`, `notes_and_word_reading.sql`,
+   `prayer_reminders.sql` and `faith_growth.sql` from the same folder, in that order.
 
 Sign-in is locked for 15 minutes after 5 failed attempts for the same number (or 20 from one IP address).
 Reset codes expire after 15 minutes and allow 5 tries; a number can request 3 codes an hour (10 per IP address).

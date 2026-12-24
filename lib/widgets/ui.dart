@@ -1,8 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:provider/provider.dart';
+
 import '../core/format.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
+
+/// The church logo from the website's site settings, or the logo built into the app until it
+/// loads (and when offline or it cannot be shown).
+class ChurchLogo extends StatelessWidget {
+  const ChurchLogo({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = context.select<Session?, String>((s) => s?.logoUrl ?? '');
+    final cache = (size * 3).round();
+    final builtIn = Image.asset('assets/icons/logo.png', width: size, height: size, cacheHeight: cache, semanticLabel: 'Church logo');
+    if (url.isEmpty) return builtIn;
+    return Image.network(
+      url,
+      width: size,
+      height: size,
+      cacheHeight: cache,
+      fit: BoxFit.contain,
+      semanticLabel: 'Church logo',
+      frameBuilder: (context, child, frame, sync) => frame == null && !sync ? builtIn : child,
+      errorBuilder: (context, error, stack) => builtIn,
+    );
+  }
+}
 
 /// Branded page for signed-out screens: a purple header with the crest, then a white sheet for the form.
 class AuthLayout extends StatelessWidget {
@@ -39,7 +68,7 @@ class AuthLayout extends StatelessWidget {
                         shape: BoxShape.circle,
                         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 24, offset: const Offset(0, 8))],
                       ),
-                      child: Image.asset('assets/icons/logo.png', width: logo, height: logo, cacheHeight: (logo * 3).round(), semanticLabel: 'Church of Uganda logo'),
+                      child: ChurchLogo(size: logo),
                     ),
                     SizedBox(height: compact ? 12 : 16),
                     Text(

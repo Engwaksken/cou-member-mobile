@@ -26,6 +26,25 @@ class SecureTokenStore implements TokenStore {
   Future<void> clear() => _storage.delete(key: _key);
 }
 
+enum SessionStatus { loading, signedOut, signedIn }
+
+/// What the signed-in login may see, from the server's `account` block.
+class Account {
+  const Account(this.data);
+
+  final Map<String, dynamic> data;
+
+  /// Older servers send no account block; their sign-ins are always members.
+  bool get isMember => data.isEmpty ? true : data['is_member'] == true;
+
+  String get role => '${data['role'] ?? ''}'.trim();
+  String get fullName => '${data['full_name'] ?? ''}'.trim();
+  String get username => '${data['username'] ?? ''}'.trim();
+
+  /// True after signing in with the starting password, until the member creates their own.
+  bool get mustChangePassword => data['must_change_password'] == true;
+}
+
 /// A sign-in waiting for the code emailed to the member.
 class PendingSignIn {
   const PendingSignIn({required this.challenge, required this.maskedEmail, required this.message});
@@ -34,8 +53,6 @@ class PendingSignIn {
   final String maskedEmail;
   final String message;
 }
-
-enum SessionStatus { loading, signedOut, signedIn }
 
 /// Signed-in state for the whole app.
 class Session extends ChangeNotifier {
@@ -47,13 +64,32 @@ class Session extends ChangeNotifier {
   final TokenStore store;
 
   SessionStatus status = SessionStatus.loading;
+
+  /// Member profile.
   Map<String, dynamic> member = const {};
+  Account account = const Account({});
+
+  /// Church name and logo from the website's site settings, once signed in.
+  String churchName = '';
+  String logoUrl = '';
+
+  /// The starting password just typed, needed to replace it. Kept in memory only.
+  String? _startingPassword;
+
+  /// Whether the member must also confirm the phone number the church has for them.
+  bool confirmPhone = false;
 
   /// Shown on the sign-in screen after the server ends the session.
   String? notice;
 
-  /// Called each time a member is signed in or a saved sign-in is restored (used to register for push).
+  /// Called each time someone is signed in or a saved sign-in is restored (used to register for push).
   void Function()? onSignedIn;
+
+  /// Name shown in menus and greetings.
+  String get displayName {
+    final name = '${member['full_name'] ?? ''}'.trim();
+    return name.isNotEmpty ? name : (account.fullName.isNotEmpty ? account.fullName : 'Friend');
+  }
 
   /// Restores a saved sign-in, checking with the server that it is still valid.
   Future<void> restore() async {
@@ -71,15 +107,19 @@ class Session extends ChangeNotifier {
     }
     api.token = saved;
     try {
-      final data = await api.get('me');
-      member = asMap(data['member']);
+      _apply(await api.get('me'));
+      if (account.mustChangePassword) {
+        // The app was closed before a password was created: start again from the sign-in screen.
+        await _forget();
+        return;
+      }
       _set(SessionStatus.signedIn);
       onSignedIn?.call();
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
         await _forget();
       } else {
-        // Offline or server trouble: keep the member signed in and let screens retry.
+        // Offline or server trouble: stay signed in and let screens retry.
         _set(SessionStatus.signedIn);
       }
     } catch (e) {
@@ -89,14 +129,17 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Signs in with a membership number. Returns a [PendingSignIn] when the server asks for the emailed
-  /// code (members who also hold another role), otherwise null once signed in.
+  /// Signs in with a member number or pledge number. Returns a [PendingSignIn] when the server asks for the
+  /// emailed code (members who also hold another role), otherwise null once signed in.
   Future<PendingSignIn?> signIn(String identifier, String password) async {
     final data = await api.post('login', {
       'identifier': identifier.trim(),
       'password': password,
+      // The website lets the starting password in only for apps that have the page to replace it.
+      'can_create_password': true,
       'device_name': 'Mobile app (${defaultTargetPlatform.name})',
     });
+    _startingPassword = password;
     if (data['requires_code'] == true) {
       return PendingSignIn(
         challenge: '${data['challenge']}',
@@ -129,15 +172,57 @@ class Session extends ChangeNotifier {
       // Stay signed in for this launch even if the device cannot save the token.
       debugPrint('Could not save the sign-in: $e');
     }
-    member = asMap(data['member']);
+    _apply(data);
+    confirmPhone = data['confirm_phone'] == true;
     notice = null;
+    if (!account.mustChangePassword) _startingPassword = null;
     _set(SessionStatus.signedIn);
+    if (!account.mustChangePassword) onSignedIn?.call();
+  }
+
+  /// Replaces the starting password with the member's own, which opens the rest of the app.
+  Future<void> createPassword(String password, String confirm, {String phone = ''}) async {
+    await api.post('change_password', {
+      'current_password': _startingPassword ?? '',
+      'new_password': password,
+      'confirm_password': confirm,
+      if (confirmPhone) 'phone': phone.trim(),
+    });
+    _startingPassword = null;
+    confirmPhone = false;
+    try {
+      // The server sends the full profile only now.
+      _apply(await api.get('me'));
+      notifyListeners();
+    } on ApiException catch (e) {
+      debugPrint('Could not load the profile: ${e.message}');
+      updateAccount({...account.data, 'must_change_password': false});
+    }
     onSignedIn?.call();
   }
 
-  /// Replaces the signed-in member's details after the member edits their profile.
+  void _apply(Map<String, dynamic> data) {
+    member = asMap(data['member']);
+    account = Account(asMap(data['account']));
+    final church = data['church'];
+    if (church is Map) {
+      final name = '${church['name'] ?? ''}'.trim();
+      if (name.isNotEmpty) churchName = name;
+      final logo = '${church['logo_url'] ?? ''}'.trim();
+      if (logo.isNotEmpty) logoUrl = logo;
+    }
+  }
+
+  /// Replaces the signed-in profile after it is edited or reloaded.
   void updateMember(Map<String, dynamic> value) {
     member = value;
+    notifyListeners();
+  }
+
+  /// Replaces the account block (for example when the profile is reloaded and permissions changed).
+  void updateAccount(Object? value) {
+    if (value is! Map) return;
+    account = Account(Map<String, dynamic>.from(value));
     notifyListeners();
   }
 
@@ -157,7 +242,9 @@ class Session extends ChangeNotifier {
 
   Future<void> _forget() async {
     api.token = null;
+    _startingPassword = null;
     member = const {};
+    account = const Account({});
     await _clearStore();
     _set(SessionStatus.signedOut);
   }

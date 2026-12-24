@@ -11,6 +11,8 @@ import 'notification_settings_screen.dart';
 
 /// Icon for each notification category (same keys as the server's categories).
 IconData notificationIcon(String category) => switch (category) {
+      'word' => Icons.auto_stories_outlined,
+      'prayer' => Icons.volunteer_activism_outlined,
       'announcements' => Icons.campaign_outlined,
       'events' => Icons.celebration_outlined,
       'programs' => Icons.event_outlined,
@@ -84,7 +86,7 @@ class _NotificationCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final unread = item['read_at'] == null;
     return Card(
-      color: unread ? AppColors.goldSoft.withValues(alpha: .55) : null,
+      color: unread ? Color.alphaBlend(AppColors.goldSoft.withValues(alpha: .55), Colors.white) : null,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(

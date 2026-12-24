@@ -49,6 +49,11 @@ android {
         }
     }
 
+    lint {
+        // The Android plugin's release check needs Java 21 (it crashes on Java 17). Turn it on again after moving to Java 21.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Without key.properties (e.g. on another computer) release builds fall back to the debug key.

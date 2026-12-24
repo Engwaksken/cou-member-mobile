@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/format.dart';
+import '../core/push.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
@@ -28,13 +29,30 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   /// category key -> channel -> on, as last saved or loaded.
   Map<String, Map<String, bool>>? _settings;
 
+  /// Prayer popup on or off, times and days; null when the server has no prayer reminders.
+  Map<String, dynamic>? _prayer;
+
   Future<Map<String, dynamic>> _load() async {
     final data = await context.read<Session>().api.get('notification_settings');
     _settings = {
       for (final c in List<Map<String, dynamic>>.from(data['categories'] as List? ?? []))
         asText(c['key']): {for (final (ch, _, _) in _channels) ch: c[ch] == true},
     };
+    _prayer = data['prayer'] == null ? null : asMap(data['prayer']);
     return data;
+  }
+
+  Future<void> _savePrayer(Map<String, dynamic> change) async {
+    final before = _prayer!;
+    setState(() => _prayer = {...before, ...change});
+    try {
+      await context.read<Session>().api.post('update_notification_settings', {'prayer': _prayer});
+      prayerCheck.value++;
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _prayer = before);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Future<void> _toggle(String category, String channel, bool value) async {
@@ -93,6 +111,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 ),
               ],
               const SizedBox(height: 8),
+              if (_prayer != null) _PrayerTimesCard(prayer: _prayer!, onChanged: _savePrayer),
               for (final c in categories)
                 _CategoryCard(
                   category: c,
@@ -108,6 +127,89 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// The prayer popup: on or off, the member's times and the days of the week.
+class _PrayerTimesCard extends StatelessWidget {
+  const _PrayerTimesCard({required this.prayer, required this.onChanged});
+
+  final Map<String, dynamic> prayer;
+  final void Function(Map<String, dynamic> change) onChanged;
+
+  static const _maxTimes = 5;
+  static const _days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  static TimeOfDay _time(String text) => TimeOfDay(hour: int.parse(text.substring(0, 2)), minute: int.parse(text.substring(3, 5)));
+
+  Future<void> _pick(BuildContext context, List<String> times, [String? old]) async {
+    final picked = await showTimePicker(context: context, initialTime: old == null ? const TimeOfDay(hour: 12, minute: 0) : _time(old), helpText: 'Prayer time');
+    if (picked == null) return;
+    final text = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    onChanged({'times': ({...times.where((t) => t != old), text}.toList()..sort())});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final times = List<String>.from(prayer['times'] as List? ?? []);
+    final days = List<int>.from(prayer['days'] as List? ?? []);
+    const heading = TextStyle(fontWeight: FontWeight.w700);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              key: const Key('prayerPopup'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Prayer time popup', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+              subtitle: Text('Shows when it is time to pray while the app or the website is open', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+              value: prayer['popup'] == true,
+              onChanged: (v) => onChanged({'popup': v}),
+            ),
+            const SizedBox(height: 8),
+            const Text('My prayer times', style: heading),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final t in times)
+                  InputChip(
+                    key: Key('time-$t'),
+                    avatar: const Icon(Icons.schedule, size: 18),
+                    label: Text(_time(t).format(context)),
+                    onPressed: () => _pick(context, times, t),
+                    deleteButtonTooltipMessage: 'Remove this time',
+                    onDeleted: () => onChanged({'times': times.where((x) => x != t).toList()}),
+                  ),
+                if (times.length < _maxTimes)
+                  ActionChip(key: const Key('addPrayerTime'), avatar: const Icon(Icons.add, size: 18), label: const Text('Add a time'), onPressed: () => _pick(context, times)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text('On these days', style: heading),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final (i, day) in _days.indexed)
+                  FilterChip(
+                    key: Key('day-$i'),
+                    label: Text(day),
+                    showCheckmark: false,
+                    selected: days.contains(i),
+                    onSelected: (on) => onChanged({'days': (on ? [...days, i] : days.where((d) => d != i).toList())..sort()}),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -152,6 +254,7 @@ class _CategoryCard extends StatelessWidget {
               runSpacing: 4,
               children: [
                 for (final (ch, label, icon) in _channels)
+                  if ((category['channels'] as List?)?.contains(ch) ?? true)
                   FilterChip(
                     key: Key('$key-$ch'),
                     avatar: Icon(icon, size: 18),

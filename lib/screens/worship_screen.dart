@@ -6,27 +6,51 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
+import 'faith_views.dart';
 import 'home_shell.dart';
+import 'prayer_views.dart';
+import 'word_views.dart';
 
-/// Order of Service and Church of Uganda hymns.
+/// The Word for today, prayers, service summaries, lessons, testimonies, prayer requests, Order of Service and Church Songs.
 class WorshipScreen extends StatelessWidget {
   const WorshipScreen({super.key, this.initialTab = 0});
 
   /// Tab to show first.
   final int initialTab;
 
+  /// Tabs in order; the indexes below are used to open one.
+  static const tabs = [
+    (label: 'Word for Today', icon: Icons.auto_stories_outlined),
+    (label: 'Prayers', icon: Icons.volunteer_activism_outlined),
+    (label: 'Service Summaries', icon: Icons.menu_book_outlined),
+    (label: 'Grow in Faith', icon: Icons.spa_outlined),
+    (label: 'Testimonies', icon: Icons.forum_outlined),
+    (label: 'Prayer Requests', icon: Icons.mark_email_unread_outlined),
+    (label: 'Order of Service', icon: Icons.list_alt_outlined),
+    (label: 'Church Songs', icon: Icons.library_music_outlined),
+  ];
+  static const wordTab = 0;
+  static const prayersTab = 1;
+  static const summariesTab = 2;
+  static const growTab = 3;
+  static const testimoniesTab = 4;
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
-      initialIndex: initialTab.clamp(0, 2 - 1),
+      length: tabs.length,
+      initialIndex: initialTab.clamp(0, tabs.length - 1),
       child: Scaffold(
         appBar: AppBar(
           leading: const MenuButton(),
-          title: const Text('Worship'),
-          bottom: const TabBar(tabs: [Tab(text: 'Order of Service'), Tab(text: 'Hymns')]),
+          title: const Text('Word of God'),
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final t in tabs) Tab(text: t.label)],
+          ),
         ),
-        body: const TabBarView(children: [OrderOfServiceView(), HymnsView()]),
+        body: const TabBarView(children: [DailyWordView(), PrayersView(), ServiceSummariesView(), GrowView(), FellowshipView(testimonies: true), FellowshipView(testimonies: false), OrderOfServiceView(), HymnsView()]),
       ),
     );
   }
@@ -51,7 +75,7 @@ class _OrderOfServiceViewState extends State<OrderOfServiceView> {
       load: () => api.get('order_of_service', {if (_selectedId != null) 'id': '$_selectedId'}),
       builder: (context, data) {
         final orders = List<Map<String, dynamic>>.from(data['orders'] as List? ?? []);
-        final order = data['order'] == null ? null : asMap(data['order']);
+        final order = data['order'] == null ? null : Map<String, dynamic>.from(data['order'] as Map);
         if (order == null) return const MessageView(icon: Icons.format_list_numbered, message: 'No order of service has been published yet.');
         final items = List<Map<String, dynamic>>.from(order['items'] as List? ?? []);
         return ListView(
@@ -154,7 +178,7 @@ class _HymnsViewState extends State<HymnsView> {
       load: () => api.get('hymns'),
       builder: (context, data) {
         final all = List<Map<String, dynamic>>.from(data['items'] as List? ?? []);
-        if (all.isEmpty) return const MessageView(icon: Icons.music_note_outlined, message: 'No hymns have been published yet.');
+        if (all.isEmpty) return const MessageView(icon: Icons.music_note_outlined, message: 'No songs have been published yet.');
         final q = _query.toLowerCase();
         final items = q.isEmpty
             ? all
@@ -163,11 +187,11 @@ class _HymnsViewState extends State<HymnsView> {
           padding: const EdgeInsets.all(16),
           children: [
             TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search by number, title or author'),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search songs by number, title or author'),
               onChanged: (v) => setState(() => _query = v.trim()),
             ),
             const SizedBox(height: 8),
-            if (items.isEmpty) const EmptyNote(icon: Icons.search_off, text: 'No hymns match your search.'),
+            if (items.isEmpty) const EmptyNote(icon: Icons.search_off, text: 'No songs match your search.'),
             for (final h in items)
               Card(
                 child: ListTile(
@@ -201,13 +225,13 @@ class HymnScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = context.read<Session>().api;
     return Scaffold(
-      appBar: AppBar(title: const Text('Hymn')),
+        appBar: AppBar(title: const Text('Church Song')),
       body: RemoteView(
         load: () => api.get('hymn', {'id': '$hymnId'}),
         builder: (context, data) {
-          final h = asMap(data['hymn']);
+          final h = Map<String, dynamic>.from(data['hymn'] as Map);
           final details = {
-            'Hymn book': h['hymn_book'],
+            'Song book': h['hymn_book'],
             'Language': h['language'],
             'Author / Translator': h['author'],
             'Tune / Metre': h['tune'],

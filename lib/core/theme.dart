@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/page_background.dart';
+
 /// Brand colours from the Church of Uganda crest.
 class AppColors {
   static const purple = Color(0xFF4A1E8F);
@@ -9,9 +11,9 @@ class AppColors {
   static const goldSoft = Color(0xFFFFF3D6);
   static const goldText = Color(0xFF6B4D00);
   static const blue = Color(0xFF1F4E9E);
-  static const background = Color(0xFFF6F4FA);
+  static const background = Color(0xFFEBE6F6);
   static const field = Color(0xFFF0ECF6);
-  static const outline = Color(0xFFE5DFEE);
+  static const outline = Color(0xFFD6CAEE);
   static const success = Color(0xFF237A4B);
   static const successSoft = Color(0xFFDDF3E6);
 
@@ -54,10 +56,12 @@ ThemeData buildAppTheme() {
   const buttonSize = Size(64, 52);
 
   return base.copyWith(
-    scaffoldBackgroundColor: AppColors.background,
+    // The colour and graphics come from PageBackground, behind every page.
+    scaffoldBackgroundColor: Colors.transparent,
+    pageTransitionsTheme: BackgroundPageTransitions.theme,
     textTheme: textTheme,
     appBarTheme: AppBarTheme(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -105,7 +109,8 @@ ThemeData buildAppTheme() {
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(48, 48))),
     cardTheme: CardThemeData(
       color: Colors.white,
-      elevation: 0,
+      elevation: 3,
+      shadowColor: AppColors.purpleDark.withValues(alpha: .35),
       margin: const EdgeInsets.symmetric(vertical: 6),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(

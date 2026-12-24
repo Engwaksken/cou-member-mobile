@@ -27,7 +27,10 @@ void main() {
       () => api.get('me'),
       () => api.get('dashboard'),
       () => api.get('pledges'),
-      for (final t in ['offertory', 'tithe', 'thanksgiving', 'contributions']) () => api.get('giving', {'type': t}),
+      for (final t in ['contributions', 'events']) () => api.get('giving', {'type': t}),
+      () => api.get('daily_word'),
+      () => api.get('service_summaries'),
+      () => api.get('prayers'),
       () => api.get('announcements'),
       () => api.get('programs'),
       () => api.get('order_of_service'),
@@ -37,16 +40,18 @@ void main() {
     ]) {
       expect((await call())['success'], isTrue);
     }
+    for (final t in ['offertory', 'tithe', 'thanksgiving', 'good_samaritan']) {
+      await expectLater(api.get('giving', {'type': t}), throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 403)));
+    }
     await session.signOut();
     expect(session.status, SessionStatus.signedOut);
   }, skip: skip);
 
-  test('refuses the pledge number', () async {
+  test('a pledge number signs in', () async {
     final session = newSession();
-    await expectLater(
-      session.signIn(pledgeNo, password),
-      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 401)),
-    );
+    await session.signIn(pledgeNo, password);
+    expect(session.status, SessionStatus.signedIn);
+    await session.signOut();
   }, skip: skip);
 
   test('rejects a wrong password with the server message', () async {
