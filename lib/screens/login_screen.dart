@@ -25,6 +25,32 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _showPassword = false;
   String? _error;
+  bool _useFingerprint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = context.read<Session>();
+    if (session.promptFingerprint) {
+      session.promptFingerprint = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    }
+  }
+
+  /// Signs in with the fingerprint; the password form stays there for when it does not work.
+  Future<void> _unlock() async {
+    if (_busy || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final problem = await context.read<Session>().unlock();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = (problem ?? '').isEmpty ? null : problem;
+    });
+  }
 
   @override
   void dispose() {
@@ -40,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      final pending = await context.read<Session>().signIn(_identifier.text, _password.text);
+      final pending = await (context.read<Session>()..wantFingerprint = _useFingerprint).signIn(_identifier.text, _password.text);
       if (pending != null && mounted) {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VerifyCodeScreen(pending: pending)));
       }
@@ -57,7 +83,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final notice = context.watch<Session>().notice;
+    final session = context.watch<Session>();
+    final notice = session.notice;
     return AuthLayout(
       title: AppConfig.appName,
       subtitle: 'Church of Uganda',
@@ -115,6 +142,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: const Text('Forgot password?'),
               ),
             ),
+            if (session.fingerprintAvailable && !session.fingerprintReady)
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  key: const Key('useFingerprint'),
+                  value: _useFingerprint,
+                  onChanged: _busy ? null : (v) => setState(() => _useFingerprint = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: const Text('Use my fingerprint next time'),
+                ),
+              ),
             const SizedBox(height: 4),
             FilledButton(
               style: authButtonStyle,
@@ -124,6 +164,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: scheme.primary))
                   : const Text('Sign in'),
             ),
+            if (session.fingerprintReady) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('fingerprintSignIn'),
+                style: authButtonStyle,
+                onPressed: _busy ? null : _unlock,
+                icon: const Icon(Icons.fingerprint),
+                label: const Text('Sign in with fingerprint'),
+              ),
+            ],
             const SizedBox(height: 20),
             Text(
               'First time? Use the starting password from the church office, then create your own. After that, use the same password as the church website. Leaders and staff also get a sign-in code by email.',

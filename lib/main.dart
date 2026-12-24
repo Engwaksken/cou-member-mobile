@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/api_client.dart';
 import 'core/config.dart';
+import 'core/fingerprint.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
@@ -18,7 +19,7 @@ void main() {
   // Secure storage uses a platform channel, which needs the binding before runApp.
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
-  final session = Session(api: api, store: SecureTokenStore())..onSignedIn = () => Push.start(api);
+  final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint())..onSignedIn = () => Push.start(api);
   Push.onOpened = () => _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()));
   Push.onForeground = (title, body) => _messenger.currentState?.showSnackBar(SnackBar(
         content: Text(body.isEmpty ? title : '$title\n$body'),

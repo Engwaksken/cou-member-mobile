@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cou_member_app/core/api_client.dart';
+import 'package:cou_member_app/core/fingerprint.dart';
 import 'package:cou_member_app/core/push.dart';
 import 'package:cou_member_app/core/session.dart';
 import 'package:cou_member_app/main.dart';
@@ -348,12 +349,36 @@ Map<String, dynamic> wordReading(bool readToday) => {
 
 const signInLabel = 'Member no or pledge no';
 
-Session makeSession({String? savedToken, bool expireToken = false}) {
+class FakeFingerprint implements Fingerprint {
+  FakeFingerprint({this.owner, this.enrolled = true, this.answer});
+
+  String? owner;
+  bool enrolled;
+  String? answer;
+  int asked = 0;
+
+  @override
+  Future<bool> available() async => enrolled;
+
+  @override
+  Future<String?> confirm(String reason) async {
+    asked++;
+    return answer;
+  }
+
+  @override
+  Future<String?> readOwner() async => owner;
+
+  @override
+  Future<void> writeOwner(String? value) async => owner = value;
+}
+
+Session makeSession({String? savedToken, bool expireToken = false, Fingerprint? fingerprint}) {
   final api = ApiClient(
     baseUrl: 'https://example.test/api/member/',
     httpClient: MockClient((r) async => fakeApi(r, expireToken: expireToken)),
   );
-  return Session(api: api, store: MemoryTokenStore(savedToken));
+  return Session(api: api, store: MemoryTokenStore(savedToken), fingerprint: fingerprint);
 }
 
 final sentFellowship = <Map<String, dynamic>>[];
@@ -505,6 +530,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(changedPasswords.single['current_password'], 'Leader@123');
     expect(find.text('Create your password'), findsNothing);
+  });
+
+  testWidgets('fingerprint: ticked at sign-in, then opens the app, and stays locked when cancelled', (tester) async {
+    final finger = FakeFingerprint();
+    final first = makeSession(fingerprint: finger);
+    await first.restore();
+    await tester.pumpWidget(MemberApp(session: first));
+    expect(find.byKey(const Key('fingerprintSignIn')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('useFingerprint')));
+    await tester.tap(find.byKey(const Key('useFingerprint')));
+    await signIn(tester, 'RCOU-2026-0001', 'Member@123');
+    expect(first.fingerprintOn, isTrue);
+    expect(finger.owner, endsWith('|mary'));
+    final token = (first.store as MemoryTokenStore).token;
+    await tester.pumpWidget(const SizedBox());
+
+    // Opening the app again asks once; cancelling leaves only the sign-in page.
+    finger.answer = '';
+    finger.asked = 0;
+    final again = makeSession(savedToken: token, fingerprint: finger);
+    await again.restore();
+    expect(again.api.token, isNull);
+    await tester.pumpWidget(MemberApp(session: again));
+    await tester.pumpAndSettle();
+    expect(finger.asked, 1);
+    expect(again.status, SessionStatus.signedOut);
+    expect(again.api.token, isNull);
+    finger.answer = 'Too many tries.';
+    await tester.ensureVisible(find.byKey(const Key('fingerprintSignIn')));
+    await tester.tap(find.byKey(const Key('fingerprintSignIn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Too many tries.'), findsOneWidget);
+    finger.answer = null;
+    await tester.ensureVisible(find.byKey(const Key('fingerprintSignIn')));
+    await tester.tap(find.byKey(const Key('fingerprintSignIn')));
+    await tester.pumpAndSettle();
+    expect(again.status, SessionStatus.signedIn);
+    expect(find.textContaining(', Mary'), findsOneWidget);
+  });
+
+  test('fingerprint: signing out keeps the sign-in locked; turned off, it is removed', () async {
+    final finger = FakeFingerprint();
+    final session = makeSession(savedToken: validToken, fingerprint: finger);
+    await session.restore();
+    expect(session.status, SessionStatus.signedIn);
+    expect(await session.setFingerprint(true), isNull);
+    await session.signOut();
+    expect(session.status, SessionStatus.signedOut);
+    expect(session.api.token, isNull);
+    expect(session.member, isEmpty);
+    expect(await session.unlock(), isNull);
+    expect(session.status, SessionStatus.signedIn);
+    expect(session.fingerprintOn, isTrue);
+    await session.setFingerprint(false);
+    await session.signOut();
+    expect(session.fingerprintReady, isFalse);
+    expect((session.store as MemoryTokenStore).token, isNull);
+  });
+
+  test('fingerprint: another person signing in, or no fingerprint on the phone, turns it off', () async {
+    final finger = FakeFingerprint(owner: '99|someone');
+    final session = makeSession(savedToken: validToken, fingerprint: finger);
+    await session.restore();
+    expect(session.fingerprintReady, isTrue);
+    await session.signIn('RCOU-2026-0001', 'Member@123');
+    expect(session.status, SessionStatus.signedIn);
+    expect(session.fingerprintReady, isFalse);
+    expect(session.fingerprintOn, isFalse);
+    expect(finger.owner, isNull);
+
+    final removed = makeSession(savedToken: validToken, fingerprint: FakeFingerprint(owner: '1|mary', enrolled: false));
+    await removed.restore();
+    expect(removed.status, SessionStatus.signedOut);
+    expect(removed.fingerprintReady, isFalse);
+    expect((removed.store as MemoryTokenStore).token, isNull);
   });
 
   testWidgets('shows the server message for a wrong password', (tester) async {

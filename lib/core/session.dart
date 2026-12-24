@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
+import 'fingerprint.dart';
 import 'format.dart';
 
 /// Where the sign-in token is kept between app launches.
@@ -56,12 +57,27 @@ class PendingSignIn {
 
 /// Signed-in state for the whole app.
 class Session extends ChangeNotifier {
-  Session({required this.api, required this.store}) {
+  Session({required this.api, required this.store, this.fingerprint}) {
     api.onUnauthorized = _expire;
   }
 
   final ApiClient api;
   final TokenStore store;
+  final Fingerprint? fingerprint;
+
+  /// Whether this phone can check a fingerprint, and whether the signed-in user turned it on.
+  bool fingerprintAvailable = false;
+  bool fingerprintOn = false;
+
+  /// The saved sign-in, waiting for the fingerprint before it is used.
+  String? _lockedToken;
+  bool get fingerprintReady => _lockedToken != null;
+
+  /// True once after the app opens, so the sign-in page asks for the fingerprint by itself.
+  bool promptFingerprint = false;
+
+  /// Ticked on the sign-in page: turn fingerprint sign-in on once signed in.
+  bool wantFingerprint = false;
 
   SessionStatus status = SessionStatus.loading;
 
@@ -102,10 +118,105 @@ class Session extends ChangeNotifier {
       await _clearStore();
     }
     if (saved == null || saved.isEmpty) {
+      fingerprintAvailable = await fingerprint?.available() ?? false;
+      _set(SessionStatus.signedOut);
+      return;
+    }
+    String? owner;
+    try {
+      fingerprintAvailable = await fingerprint?.available() ?? false;
+      owner = await fingerprint?.readOwner();
+    } catch (e) {
+      debugPrint('Could not read the fingerprint setting: $e');
+    }
+    if (owner != null && owner.isNotEmpty) {
+      if (!fingerprintAvailable) {
+        // The fingerprints were removed from the phone: only the password opens the app now.
+        await _forget();
+        return;
+      }
+      _lockedToken = saved;
+      promptFingerprint = true;
       _set(SessionStatus.signedOut);
       return;
     }
     api.token = saved;
+    await _resume();
+  }
+
+  /// Opens the saved sign-in with the fingerprint. Returns null when it worked, otherwise what to tell the user
+  /// ('' when they cancelled).
+  Future<String?> unlock() async {
+    final saved = _lockedToken;
+    if (saved == null || fingerprint == null) return '';
+    final problem = await fingerprint!.confirm('Sign in to the church app');
+    if (problem != null) return problem;
+    // A password sign-in may have finished while the fingerprint was being asked for.
+    if (_lockedToken != saved) return '';
+    _lockedToken = null;
+    notice = null;
+    fingerprintOn = true;
+    api.token = saved;
+    await _resume();
+    return null;
+  }
+
+  /// Turns fingerprint sign-in on (after checking the fingerprint) or off for the signed-in user.
+  Future<String?> setFingerprint(bool on) async {
+    if (fingerprint == null) return '';
+    if (on) {
+      final problem = await fingerprint!.confirm('Turn on fingerprint sign-in');
+      if (problem != null) return problem;
+      if (status != SessionStatus.signedIn) return '';
+    }
+    try {
+      await fingerprint!.writeOwner(on ? _identity : null);
+    } catch (e) {
+      debugPrint('Could not save the fingerprint setting: $e');
+      return 'This phone could not save the setting. Please try again.';
+    }
+    fingerprintOn = on;
+    notifyListeners();
+    return null;
+  }
+
+  String get _identity => '${member['id'] ?? ''}|${account.username}';
+
+  /// After a password sign-in: fingerprint sign-in stays on only for the person who turned it on.
+  Future<void> _checkFingerprintOwner() async {
+    if (fingerprint == null) return;
+    try {
+      final owner = await fingerprint!.readOwner();
+      fingerprintOn = fingerprintAvailable && owner == _identity;
+      if (owner != null && !fingerprintOn) await fingerprint!.writeOwner(null);
+    } catch (e) {
+      fingerprintOn = false;
+      debugPrint('Could not read the fingerprint setting: $e');
+    }
+    final wanted = wantFingerprint;
+    wantFingerprint = false;
+    if (wanted && !fingerprintOn && fingerprintAvailable) await setFingerprint(true);
+  }
+
+  /// Ends the saved sign-in that a password sign-in has replaced.
+  Future<void> _revokeLocked() async {
+    final old = _lockedToken;
+    if (old == null) return;
+    _lockedToken = null;
+    final expired = api.onUnauthorized;
+    api.onUnauthorized = null;
+    api.token = old;
+    try {
+      await api.post('logout', const {});
+    } on ApiException catch (e) {
+      debugPrint('Could not end the earlier sign-in: ${e.message}');
+    } finally {
+      api.onUnauthorized = expired;
+    }
+  }
+
+  /// Checks the token in use with the server and opens the app.
+  Future<void> _resume() async {
     try {
       _apply(await api.get('me'));
       if (account.mustChangePassword) {
@@ -165,6 +276,7 @@ class Session extends ChangeNotifier {
 
   Future<void> _signedIn(Map<String, dynamic> data) async {
     final token = data['token'] as String;
+    await _revokeLocked();
     api.token = token;
     try {
       await store.write(token);
@@ -177,7 +289,9 @@ class Session extends ChangeNotifier {
     notice = null;
     if (!account.mustChangePassword) _startingPassword = null;
     _set(SessionStatus.signedIn);
-    if (!account.mustChangePassword) onSignedIn?.call();
+    if (account.mustChangePassword) return;
+    onSignedIn?.call();
+    await _checkFingerprintOwner();
   }
 
   /// Replaces the starting password with the member's own, which opens the rest of the app.
@@ -199,6 +313,7 @@ class Session extends ChangeNotifier {
       updateAccount({...account.data, 'must_change_password': false});
     }
     onSignedIn?.call();
+    await _checkFingerprintOwner();
   }
 
   void _apply(Map<String, dynamic> data) {
@@ -226,7 +341,18 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Signs out. With fingerprint sign-in on, the sign-in is kept locked on this phone for the next fingerprint.
   Future<void> signOut() async {
+    if (fingerprintOn && api.token != null) {
+      _lockedToken = api.token;
+      api.token = null;
+      _startingPassword = null;
+      fingerprintOn = false;
+      member = const {};
+      account = const Account({});
+      _set(SessionStatus.signedOut);
+      return;
+    }
     try {
       await api.post('logout', const {});
     } on ApiException {
@@ -242,6 +368,8 @@ class Session extends ChangeNotifier {
 
   Future<void> _forget() async {
     api.token = null;
+    _lockedToken = null;
+    fingerprintOn = false;
     _startingPassword = null;
     member = const {};
     account = const Account({});
