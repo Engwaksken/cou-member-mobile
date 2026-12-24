@@ -106,7 +106,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   if (action == 'verify_login_code') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     if (body['challenge'] == leaderChallenge && body['code'] == '246810') {
-      return json(200, {'success': true, 'token': leaderToken, 'member': leader, 'account': leaderAccount});
+      return json(200, {'success': true, 'token': leaderToken, 'member': leader, 'account': {...leaderAccount, 'must_change_password': mustChange}});
     }
     if (body['challenge'] != challenge) return json(410, {'success': false, 'message': 'This sign-in has expired. Please sign in again.'});
     if (body['code'] != '654321') return json(422, {'success': false, 'message': 'Incorrect code. 4 attempt(s) remaining.'});
@@ -166,6 +166,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         final sent = jsonDecode(request.body) as Map<String, dynamic>;
         if (sent['phone'] == '0700000000') return json(422, {'success': false, 'message': 'This is not the phone number the church has for you.'});
         changedPasswords.add(sent);
+        mustChange = false;
         return json(200, {'success': true, 'message': 'Your password was changed.'});
       }(),
     'prayer_reminder' => () {
@@ -483,6 +484,27 @@ void main() {
     expect(find.text('Zone Leader'), findsOneWidget);
     expect(find.byKey(const Key('nav-giving')), findsOneWidget);
     await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
+  });
+
+  testWidgets('a leader with a temporary password creates their own after the emailed code', (tester) async {
+    changedPasswords.clear();
+    mustChange = true;
+    addTearDown(() => mustChange = false);
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0002', 'Leader@123');
+    await tester.enterText(find.byKey(const Key('loginCode')), '246810');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your password'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('createPassword')), 'Lydia@2026');
+    await tester.enterText(find.byKey(const Key('createPasswordAgain')), 'Lydia@2026');
+    await tester.ensureVisible(find.byKey(const Key('savePassword')));
+    await tester.tap(find.byKey(const Key('savePassword')));
+    await tester.pumpAndSettle();
+    expect(changedPasswords.single['current_password'], 'Leader@123');
+    expect(find.text('Create your password'), findsNothing);
   });
 
   testWidgets('shows the server message for a wrong password', (tester) async {
