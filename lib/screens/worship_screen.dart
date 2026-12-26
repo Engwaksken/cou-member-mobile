@@ -44,10 +44,9 @@ class WorshipScreen extends StatelessWidget {
         appBar: AppBar(
           leading: const MenuButton(),
           title: const Text('Word of God'),
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [for (final t in tabs) Tab(text: t.label)],
+          bottom: RingTabBar(
+            scrollable: true,
+            labels: [for (final t in tabs) t.label],
           ),
         ),
         body: const TabBarView(children: [DailyWordView(), PrayersView(), ServiceSummariesView(), GrowView(), FellowshipView(testimonies: true), FellowshipView(testimonies: false), OrderOfServiceView(), HymnsView()]),

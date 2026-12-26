@@ -32,8 +32,8 @@ class GivingScreen extends StatelessWidget {
         appBar: AppBar(
           leading: const MenuButton(),
           title: const Text('My Pledges & Support'),
-          bottom: TabBar(
-            tabs: [for (final t in tabs) Tab(text: t.label)],
+          bottom: RingTabBar(
+            labels: [for (final t in tabs) t.label],
           ),
         ),
         body: TabBarView(

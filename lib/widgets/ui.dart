@@ -272,3 +272,53 @@ class DetailRow extends StatelessWidget {
     );
   }
 }
+
+/// Tab bar for the bottom of an [AppBar]: the tabs sit in a white rounded ring so they stand
+/// out from the page background, and the open tab is filled. Needs a DefaultTabController above.
+class RingTabBar extends StatelessWidget implements PreferredSizeWidget {
+  const RingTabBar({super.key, required this.labels, this.scrollable = false});
+
+  final List<String> labels;
+  final bool scrollable;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(60);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.outline),
+          boxShadow: [
+            BoxShadow(color: AppColors.purpleDark.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 4)),
+            BoxShadow(color: Colors.white.withValues(alpha: .65), spreadRadius: 4),
+          ],
+        ),
+        // Keeps the ink of a pressed tab above the white ring.
+        child: Material(
+          type: MaterialType.transparency,
+          child: TabBar(
+            isScrollable: scrollable,
+            tabAlignment: scrollable ? TabAlignment.start : TabAlignment.fill,
+            dividerHeight: 0,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(color: AppColors.purple, borderRadius: BorderRadius.circular(11)),
+            labelColor: Colors.white,
+            unselectedLabelColor: Theme.of(context).colorScheme.onSurface,
+            labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            labelPadding: EdgeInsets.symmetric(horizontal: scrollable ? 14 : 6),
+            splashBorderRadius: BorderRadius.circular(11),
+            tabs: [for (final l in labels) Tab(text: l, height: 38)],
+          ),
+        ),
+      ),
+    );
+  }
+}

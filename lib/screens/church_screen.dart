@@ -23,10 +23,9 @@ class ChurchScreen extends StatelessWidget {
         appBar: AppBar(
           leading: const MenuButton(),
           title: const Text('Church'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [Tab(text: 'Announcements'), Tab(text: 'Programs'), Tab(text: 'Health Tips'), Tab(text: 'Education Tips')],
+          bottom: const RingTabBar(
+            scrollable: true,
+            labels: ['Announcements', 'Programs', 'Health Tips', 'Education Tips'],
           ),
         ),
         body: const TabBarView(
