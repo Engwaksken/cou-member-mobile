@@ -44,7 +44,7 @@ class WorshipScreen extends StatelessWidget {
         appBar: AppBar(
           leading: const MenuButton(),
           title: const Text('Word of God'),
-          bottom: RingTabBar(
+          bottom: PillTabBar(
             scrollable: true,
             labels: [for (final t in tabs) t.label],
           ),

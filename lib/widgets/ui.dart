@@ -273,52 +273,77 @@ class DetailRow extends StatelessWidget {
   }
 }
 
-/// Tab bar for the bottom of an [AppBar]: the tabs sit in a white rounded ring so they stand
-/// out from the page background, and the open tab is filled. Needs a DefaultTabController above.
-class RingTabBar extends StatelessWidget implements PreferredSizeWidget {
-  const RingTabBar({super.key, required this.labels, this.scrollable = false});
+/// Tab bar for the bottom of an [AppBar]: each tab has its own white background so it stands
+/// out from the page, and the open tab is filled. Needs a DefaultTabController above.
+class PillTabBar extends StatelessWidget implements PreferredSizeWidget {
+  const PillTabBar({super.key, required this.labels, this.scrollable = false});
 
   final List<String> labels;
   final bool scrollable;
 
   @override
-  Size get preferredSize => const Size.fromHeight(60);
+  Size get preferredSize => const Size.fromHeight(56);
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: Container(
-        height: 48,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.outline),
-          boxShadow: [
-            BoxShadow(color: AppColors.purpleDark.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 4)),
-            BoxShadow(color: Colors.white.withValues(alpha: .65), spreadRadius: 4),
-          ],
-        ),
-        // Keeps the ink of a pressed tab above the white ring.
-        child: Material(
-          type: MaterialType.transparency,
-          child: TabBar(
-            isScrollable: scrollable,
-            tabAlignment: scrollable ? TabAlignment.start : TabAlignment.fill,
-            dividerHeight: 0,
-            indicatorSize: TabBarIndicatorSize.tab,
-            indicator: BoxDecoration(color: AppColors.purple, borderRadius: BorderRadius.circular(11)),
-            labelColor: Colors.white,
-            unselectedLabelColor: Theme.of(context).colorScheme.onSurface,
-            labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-            unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            labelPadding: EdgeInsets.symmetric(horizontal: scrollable ? 14 : 6),
-            splashBorderRadius: BorderRadius.circular(11),
-            tabs: [for (final l in labels) Tab(text: l, height: 38)],
-          ),
-        ),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TabBar(
+        isScrollable: scrollable,
+        tabAlignment: scrollable ? TabAlignment.start : TabAlignment.fill,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        dividerHeight: 0,
+        indicator: const BoxDecoration(),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        tabs: [
+          for (final (i, l) in labels.indexed)
+            Tab(
+              height: 48,
+              child: _PillTab(label: l, index: i, fill: AppColors.purple, onFill: Colors.white, border: AppColors.outline, scrollable: scrollable),
+            ),
+        ],
       ),
+    );
+  }
+}
+
+/// One tab on its own rounded background; fills with [fill] as its page comes into view.
+class _PillTab extends StatelessWidget {
+  const _PillTab({required this.label, required this.index, required this.fill, required this.onFill, required this.border, required this.scrollable});
+
+  final String label;
+  final int index;
+  final Color fill, onFill, border;
+  final bool scrollable;
+
+  @override
+  Widget build(BuildContext context) {
+    final position = DefaultTabController.of(context).animation!;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return AnimatedBuilder(
+      animation: position,
+      builder: (context, _) {
+        final open = (1 - (position.value - index).abs()).clamp(0.0, 1.0);
+        return Container(
+          height: 40,
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: scrollable ? 15 : 6),
+          decoration: BoxDecoration(
+            color: Color.lerp(Colors.white, fill, open),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: Color.lerp(border, fill, open)!),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .1), blurRadius: 4, offset: const Offset(0, 1))],
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Color.lerp(ink, onFill, open), fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        );
+      },
     );
   }
 }
