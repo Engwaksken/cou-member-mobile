@@ -6,7 +6,9 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
+import '../widgets/share_button.dart';
 import '../widgets/ui.dart';
+import 'notes_screen.dart';
 import 'word_views.dart';
 
 /// Lines of text as separate entries, without the numbers or bullets they were typed with.
@@ -69,6 +71,7 @@ class FaithCard extends StatelessWidget {
     final lesson = item['lesson_no'] is int && item['lesson_no'] > 0 ? 'Lesson ${item['lesson_no']}' : '';
     final when = date.isNotEmpty ? (kind.key == 'reading' ? 'Week of $date' : date) : [asText(item['series']), lesson].where((t) => t.isNotEmpty).join(' · ');
     final reference = asText(item['reference']);
+    final shared = [asText(item['title']), if (reference.isNotEmpty) reference, asText(item['body'])].join('\n');
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
@@ -91,7 +94,9 @@ class FaithCard extends StatelessWidget {
               spacing: 8,
               children: [
                 AmenButton(type: 'faith', itemKey: asText(item['id']), amen: item['amen']),
-                CopyButton(text: [asText(item['title']), if (reference.isNotEmpty) reference, asText(item['body'])].join('\n')),
+                ShareButton(text: shared, subject: asText(item['title'])),
+                CopyButton(text: shared),
+                NoteButton(title: asText(item['title'])),
               ],
             ),
           ],

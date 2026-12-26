@@ -7,8 +7,10 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
+import '../widgets/share_button.dart';
 import '../widgets/ui.dart';
 import 'faith_views.dart';
+import 'notes_screen.dart';
 
 /// The Word for today: verse, reflection and prayer on the brand gradient, then the member's reading week.
 /// [onMore] adds a button to more verses. [reading] is null for staff, or until the website is set up for it.
@@ -20,9 +22,11 @@ class TodayWordCard extends StatelessWidget {
   final Object? amen;
   final VoidCallback? onMore;
 
+  String get _shared => '"${asText(verse['verse_text'])}" - ${asText(verse['reference'])} (${asText(verse['translation'])})';
+
   Future<void> _copy(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: '"${asText(verse['verse_text'])}" - ${asText(verse['reference'])} (${asText(verse['translation'])})'));
+    await Clipboard.setData(ClipboardData(text: _shared));
     messenger.showSnackBar(const SnackBar(content: Text('Verse copied. Paste it in a message to share it.')));
   }
 
@@ -66,7 +70,9 @@ class TodayWordCard extends StatelessWidget {
                 children: [
                   // With reading days set up, "Amen, I have read it" below does both.
                   if (week.isEmpty && asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
+                  ShareButton(text: _shared, style: buttonStyle),
                   OutlinedButton.icon(key: const Key('copyVerse'), style: buttonStyle, onPressed: () => _copy(context), icon: const Icon(Icons.copy, size: 18), label: const Text('Copy')),
+                  NoteButton(title: asText(verse['reference']), style: buttonStyle),
                   if (onMore != null)
                     OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
                 ],
@@ -337,6 +343,7 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
     final readings = asText(s['readings']);
     final lessons = asText(s['lessons']);
     final live = asText(s['recommendations']);
+    final shared = [heading, if (memoryVerse.isNotEmpty) 'Memory verse: $memoryVerse', if (readings.isNotEmpty) 'Readings: $readings', if (lessons.isNotEmpty) lessons, if (live.isNotEmpty) 'Live it this week: $live'].join('\n');
     final recording = asText(s['recording_url']);
     final image = asText(s['image_url']);
     return Card(
@@ -437,7 +444,9 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
               spacing: 8,
               children: [
                 AmenButton(type: 'summary', itemKey: asText(s['id']), amen: s['amen']),
-                CopyButton(text: [heading, if (memoryVerse.isNotEmpty) 'Memory verse: $memoryVerse', if (readings.isNotEmpty) 'Readings: $readings', if (lessons.isNotEmpty) lessons, if (live.isNotEmpty) 'Live it this week: $live'].join('\n')),
+                ShareButton(text: shared, subject: heading),
+                CopyButton(text: shared),
+                NoteButton(title: heading),
               ],
             ),
           ],

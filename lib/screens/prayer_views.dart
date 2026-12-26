@@ -5,8 +5,14 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
+import '../widgets/share_button.dart';
 import '../widgets/ui.dart';
+import 'notes_screen.dart';
+import 'notification_settings_screen.dart';
 import 'word_views.dart';
+
+/// A prayer as text to share or copy.
+String prayerText(Map<String, dynamic> p) => [asText(p['title']), asText(p['text']), asText(p['reference'])].where((t) => t.isNotEmpty).join('\n\n');
 
 /// Icon and colour for a prayer category.
 (IconData, Color) prayerLook(String category) {
@@ -78,6 +84,7 @@ class PrayerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reference = asText(prayer['reference']);
+    final outlined = OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: Colors.white.withValues(alpha: .4)), minimumSize: const Size(0, 46), shape: const StadiumBorder());
     return Scaffold(
       backgroundColor: AppColors.purpleDark,
       appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, title: Text(asText(prayer['category']), style: const TextStyle(color: Colors.white))),
@@ -103,6 +110,16 @@ class PrayerScreen extends StatelessWidget {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Amen'),
               ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                ShareButton(text: prayerText(prayer), subject: asText(prayer['title']), style: outlined),
+                NoteButton(title: asText(prayer['title']), style: outlined),
+              ],
             ),
           ],
         ),
@@ -138,6 +155,16 @@ class _PrayersViewState extends State<PrayersView> {
           padding: const EdgeInsets.all(16),
           children: [
             PrayNowCard(prayer: now),
+            if (context.read<Session>().account.isMember)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('myPrayerTimes'),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const NotificationSettingsScreen())),
+                  icon: const Icon(Icons.alarm, size: 20),
+                  label: const Text('My prayer times'),
+                ),
+              ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -171,7 +198,9 @@ class _PrayersViewState extends State<PrayersView> {
                             spacing: 8,
                             children: [
                               AmenButton(type: 'prayer', itemKey: asText(p['key']), amen: p['amen']),
-                              CopyButton(text: [asText(p['title']), asText(p['text']), asText(p['reference'])].where((t) => t.isNotEmpty).join('\n\n')),
+                              ShareButton(text: prayerText(p), subject: asText(p['title'])),
+                              CopyButton(text: prayerText(p)),
+                              NoteButton(title: asText(p['title'])),
                             ],
                           ),
                         ],

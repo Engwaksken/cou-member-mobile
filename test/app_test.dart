@@ -6,6 +6,7 @@ import 'package:cou_member_app/core/push.dart';
 import 'package:cou_member_app/core/session.dart';
 import 'package:cou_member_app/main.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -203,6 +204,22 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         sentFellowship.add(jsonDecode(request.body) as Map<String, dynamic>);
         return json(200, {'success': true, 'message': 'Your request has reached the church leaders.'});
       }(),
+    'notes' => json(200, {'success': true, 'items': notes, 'can_pin': true, 'today': '2026-12-26'}),
+    'save_note' => () {
+        final sent = jsonDecode(request.body) as Map<String, dynamic>;
+        notes.removeWhere((n) => n['id'] == sent['id']);
+        notes.add({'pinned': false, ...sent, 'id': sent['id'] ?? notes.length + 1});
+        return json(200, {'success': true, 'id': notes.last['id'], 'message': 'Note saved.'});
+      }(),
+    'pin_note' => () {
+        final note = notes.firstWhere((n) => n['id'] == (jsonDecode(request.body) as Map)['id']);
+        note['pinned'] = note['pinned'] != true;
+        return json(200, {'success': true});
+      }(),
+    'delete_note' => () {
+        notes.removeWhere((n) => n['id'] == (jsonDecode(request.body) as Map)['id']);
+        return json(200, {'success': true, 'message': 'Note deleted.'});
+      }(),
     'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
     'logout' => json(200, {'success': true}),
     'notification_settings' => json(200, {
@@ -382,6 +399,9 @@ Session makeSession({String? savedToken, bool expireToken = false, Fingerprint? 
 }
 
 final sentFellowship = <Map<String, dynamic>>[];
+
+/// The fake member's notes.
+final notes = <Map<String, dynamic>>[];
 
 Future<void> signIn(WidgetTester tester, String identifier, String password) async {
   await tester.enterText(find.byKey(const Key('identifier')), identifier);
@@ -913,7 +933,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
     final circles = [
-      for (final label in ['Word', 'Pray', 'Sunday', 'Grow', 'Programs', 'News', 'Testimonies', 'Education'])
+      for (final label in ['Word', 'Pray', 'Sunday', 'Grow', 'Programs', 'News', 'Testimonies', 'Notes'])
         tester.getRect(find.byKey(Key('story-$label'))),
     ];
     expect({for (final c in circles) c.top}, hasLength(2));
@@ -961,6 +981,90 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a member writes, changes, pins and deletes a note', (tester) async {
+    notes.clear();
+    await openSignedIn(tester);
+    await tester.tap(find.byKey(const Key('story-Notes')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No notes yet'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('addNote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveNote')));
+    await tester.pumpAndSettle();
+    expect(find.text('Write a title and your note.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('noteTitle')), 'Sunday');
+    await tester.enterText(find.byKey(const Key('noteText')), 'Faith trusts God.');
+    await tester.tap(find.byKey(const Key('color-blue')));
+    await tester.tap(find.byKey(const Key('saveNote')));
+    await tester.pumpAndSettle();
+    expect(find.text('Faith trusts God.'), findsOneWidget);
+    expect(notes.single['color'], 'blue');
+
+    await tester.tap(find.text('Faith trusts God.'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('noteText')), 'Trust Him daily.');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Keep writing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveNote')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trust Him daily.'), findsOneWidget);
+    expect(notes, hasLength(1));
+
+    await tester.tap(find.byTooltip('Actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin to the top'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.push_pin), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('searchNotes')), 'nothing like this');
+    await tester.pumpAndSettle();
+    expect(find.text('No note matches your search.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('searchNotes')), 'trust');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmDeleteNote')));
+    await tester.pumpAndSettle();
+    expect(notes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a prayer can be shared and noted, and leads to the prayer times', (tester) async {
+    notes.clear();
+    final shared = <Object?>[];
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      shared.add((call.arguments as Map)['text']);
+      return 'com.whatsapp';
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await openSignedIn(tester);
+    await tester.tap(find.byKey(const Key('story-Pray')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('morning'));
+    await tester.tap(find.descendant(of: card, matching: find.text('Share')));
+    await tester.pumpAndSettle();
+    expect(shared, ['Begin the day with God\n\nThank you for this new day.\n\nPsalm 5:3']);
+
+    await tester.tap(find.descendant(of: card, matching: find.text('Note')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('noteText')), 'Pray before work.');
+    await tester.tap(find.byKey(const Key('saveNote')));
+    await tester.pumpAndSettle();
+    expect(notes.single['title'], 'Begin the day with God');
+
+    await tester.tap(find.byKey(const Key('myPrayerTimes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Notification settings'), findsWidgets);
+  });
 
   Map<String, dynamic> reminder({required bool due, int nextIn = 3600}) => {'due': due, 'next_in': nextIn, 'prayer': prayers.first};
 
