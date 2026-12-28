@@ -112,6 +112,55 @@ void main() {
     expect(pages.pages, isEmpty);
   });
 
+  test('all songs are downloaded once and open offline without being opened before', () async {
+    final pages = MemoryOfflineStore();
+    final asked = <String?>[];
+    var version = 'v1';
+    final api = ApiClient(
+      baseUrl: 'https://example.test/api/member/',
+      offline: pages,
+      httpClient: MockClient((r) async {
+        if (!online) throw const SocketException('offline');
+        asked.add(r.url.queryParameters['version']);
+        if (asked.last == version) return http.Response('{"success":true,"unchanged":true,"version":"$version"}', 200);
+        return http.Response('{"success":true,"version":"$version","items":[{"id":7,"title":"Song $version","lyrics":"Words"}]}', 200);
+      }),
+    )..token = validToken;
+    await api.saveSongs();
+    await api.saveSongs();
+    expect(asked, [null, 'v1']);
+    online = false;
+    await api.saveSongs();
+    expect(((await api.get('hymns'))['items'] as List).single['title'], 'Song v1');
+    final song = await api.get('hymn', {'id': '7'});
+    expect(song['hymn']['lyrics'], 'Words');
+    expect(song[ApiClient.savedAtKey], isNotNull);
+    await expectLater(api.get('hymn', {'id': '8'}), throwsA(isA<ApiException>()));
+    online = true;
+    version = 'v2';
+    await api.saveSongs();
+    online = false;
+    expect((await api.get('hymn', {'id': '7'}))['hymn']['title'], 'Song v2');
+  });
+
+  test('songs are not saved after sign-out, nor when the website has no download yet', () async {
+    for (final status in [200, 404]) {
+      final pages = MemoryOfflineStore();
+      final api = ApiClient(
+        baseUrl: 'https://example.test/api/member/',
+        offline: pages,
+        httpClient: MockClient((r) async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          return http.Response(status == 200 ? '{"success":true,"version":"v1","items":[]}' : '{"success":false,"message":"Unknown action."}', status);
+        }),
+      )..token = validToken;
+      final saving = api.saveSongs();
+      if (status == 200) api.token = null;
+      await saving;
+      expect(pages.pages, isEmpty);
+    }
+  });
+
   test('church collections and money totals are never saved', () async {
     final pages = MemoryOfflineStore();
     final api = ApiClient(

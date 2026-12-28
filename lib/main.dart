@@ -20,7 +20,10 @@ void main() {
   // Secure storage uses a platform channel, which needs the binding before runApp.
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, offline: FileOfflineStore());
-  final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint())..onSignedIn = () => Push.start(api);
+  final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint())..onSignedIn = () {
+      Push.start(api);
+      api.saveSongs();
+    };
   Push.onOpened = () => _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()));
   Push.onForeground = (title, body) => _messenger.currentState?.showSnackBar(SnackBar(
         content: Text(body.isEmpty ? title : '$title\n$body'),

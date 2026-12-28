@@ -62,13 +62,50 @@ class ApiClient {
     try {
       final data = await load();
       if (sameUser()) unawaited(_save(pages, key, data));
+      if (action == 'hymns') unawaited(saveSongs());
       return data;
     } on ApiException catch (e) {
       if (!e.isUnavailable) rethrow;
-      final saved = await pages.read(key);
+      final saved = await pages.read(key) ?? await _savedSong(pages, action, params);
       if (saved == null || !sameUser()) rethrow;
       return saved;
     }
+  }
+
+  static const _songsKey = 'hymn_texts';
+  bool _savingSongs = false;
+
+  /// Downloads every song with its words, so all of them open offline. The server sends them again only when a song changed.
+  Future<void> saveSongs() async {
+    final pages = offline;
+    final owner = token;
+    if (pages == null || owner == null || _savingSongs) return;
+    _savingSongs = true;
+    try {
+      final version = (await pages.read(_songsKey))?['version'];
+      final data = await _send(
+        () => _http.get(_uri(_songsKey, {if (version is String) 'version': version}), headers: _headers()),
+        timeout: const Duration(seconds: 90),
+      );
+      if (token == owner && data['unchanged'] != true) await _save(pages, _songsKey, data);
+    } on ApiException {
+      // Offline, or a website without this download yet: tried again when the app or the song list is next opened.
+    } finally {
+      _savingSongs = false;
+    }
+  }
+
+  /// The song list or one song from the downloaded songs, for a page that was never opened online.
+  Future<Map<String, dynamic>?> _savedSong(OfflineStore pages, String action, Map<String, String> params) async {
+    if (action != 'hymns' && action != 'hymn') return null;
+    final songs = await pages.read(_songsKey);
+    final items = songs?['items'];
+    if (songs == null || items is! List) return null;
+    if (action == 'hymns') return {'items': items, savedAtKey: songs[savedAtKey]};
+    for (final song in items) {
+      if (song is Map && '${song['id']}' == params['id']) return {'hymn': song, savedAtKey: songs[savedAtKey]};
+    }
+    return null;
   }
 
   /// Saves the profile that came with a sign-in, so the app knows the user offline straight away.
