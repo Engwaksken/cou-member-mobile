@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'core/api_client.dart';
 import 'core/config.dart';
 import 'core/fingerprint.dart';
+import 'core/offline_store.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
@@ -18,7 +19,7 @@ final _messenger = GlobalKey<ScaffoldMessengerState>();
 void main() {
   // Secure storage uses a platform channel, which needs the binding before runApp.
   WidgetsFlutterBinding.ensureInitialized();
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, offline: FileOfflineStore());
   final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint())..onSignedIn = () => Push.start(api);
   Push.onOpened = () => _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()));
   Push.onForeground = (title, body) => _messenger.currentState?.showSnackBar(SnackBar(

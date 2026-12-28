@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'offline_store.dart';
+
 /// Error returned by the member API, with a message that is safe to show to the member.
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode = 0});
@@ -13,16 +15,32 @@ class ApiException implements Exception {
 
   bool get isUnauthorized => statusCode == 401;
 
+  /// The phone is offline or the server is down, so a saved page may be shown instead.
+  bool get isUnavailable => statusCode == 0 || statusCode >= 500;
+
   @override
   String toString() => message;
 }
 
 /// Thin client for the church member API (`api/member/?action=...`).
 class ApiClient {
-  ApiClient({required this.baseUrl, http.Client? httpClient}) : _http = httpClient ?? http.Client();
+  ApiClient({required this.baseUrl, this.offline, http.Client? httpClient}) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final http.Client _http;
+
+  /// Pages saved on the phone for when there is no internet.
+  final OfflineStore? offline;
+
+  /// What is saved for offline: the church's content and the user's own records. Church collections and other
+  /// people's pledges are left out on purpose, so they are never kept on a phone.
+  static const offlineActions = {
+    'branding', 'me', 'dashboard', 'announcements', 'programs', 'tips', 'grow', 'fellowship', 'giving', 'pledges', 'notes',
+    'notifications', 'prayers', 'daily_word', 'service_summaries', 'order_of_service', 'hymns', 'hymn',
+  };
+
+  /// Added to a page that came from the phone: when it was saved.
+  static const savedAtKey = '_saved_at';
 
   /// Bearer token for signed-in requests.
   String? token;
@@ -32,9 +50,38 @@ class ApiClient {
 
   static const _timeout = Duration(seconds: 20);
 
-  Future<Map<String, dynamic>> get(String action, [Map<String, String> params = const {}]) {
-    return _send(() => _http.get(_uri(action, params), headers: _headers()));
+  /// Loads a page. Without internet, returns the copy saved on the phone (marked with [savedAtKey]) if there is one.
+  Future<Map<String, dynamic>> get(String action, [Map<String, String> params = const {}]) async {
+    Future<Map<String, dynamic>> load() => _send(() => _http.get(_uri(action, params), headers: _headers()));
+    final pages = offline;
+    if (pages == null || !offlineActions.contains(action)) return load();
+    final key = params.isEmpty ? action : '$action?${Uri(queryParameters: params).query}';
+    final owner = token;
+    // A page that arrives after signing out, or for someone else, is neither saved nor shown from the phone.
+    bool sameUser() => action == 'branding' || token == owner;
+    try {
+      final data = await load();
+      if (sameUser()) unawaited(_save(pages, key, data));
+      return data;
+    } on ApiException catch (e) {
+      if (!e.isUnavailable) rethrow;
+      final saved = await pages.read(key);
+      if (saved == null || !sameUser()) rethrow;
+      return saved;
+    }
   }
+
+  /// Saves the profile that came with a sign-in, so the app knows the user offline straight away.
+  Future<void> saveProfile(Map<String, dynamic> profile) async {
+    if (offline != null) await _save(offline!, 'me', profile);
+  }
+
+  Future<void> _save(OfflineStore pages, String key, Map<String, dynamic> data) => pages.write(key, {
+        for (final e in data.entries)
+          // The church's money totals on the staff home page stay on the server.
+          if (e.key != 'work') e.key: e.value,
+        savedAtKey: DateTime.now().toIso8601String(),
+      });
 
   Future<Map<String, dynamic>> post(String action, Map<String, dynamic> body) {
     return _send(() => _http.post(_uri(action), headers: _headers(json: true), body: jsonEncode(body)));
