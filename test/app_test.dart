@@ -5,6 +5,8 @@ import 'package:cou_member_app/core/fingerprint.dart';
 import 'package:cou_member_app/core/push.dart';
 import 'package:cou_member_app/core/session.dart';
 import 'package:cou_member_app/main.dart';
+import 'package:cou_member_app/screens/church_screen.dart';
+import 'package:cou_member_app/screens/worship_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -364,7 +366,7 @@ Map<String, dynamic> wordReading(bool readToday) => {
       ],
     };
 
-const signInLabel = 'Member no or pledge no';
+const signInLabel = 'Member no, username or email';
 
 class FakeFingerprint implements Fingerprint {
   FakeFingerprint({this.owner, this.enrolled = true, this.answer});
@@ -431,7 +433,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
-    expect(find.text('Enter your member number or pledge number.'), findsOneWidget);
+    expect(find.text('Enter your member number, pledge number, username or email.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -529,6 +531,79 @@ void main() {
     expect(find.text('Zone Leader'), findsOneWidget);
     expect(find.byKey(const Key('nav-giving')), findsOneWidget);
     await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
+  });
+
+  testWidgets('a user without a member record signs in with a username and sees no member features', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'treasurer', 'Staff@123');
+    expect(session.status, SessionStatus.signedOut);
+    await tester.enterText(find.byKey(const Key('loginCode')), '654321');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+
+    expect(session.status, SessionStatus.signedIn);
+    expect(session.account.isMember, isFalse);
+    expect(find.textContaining('Peter'), findsWidgets);
+    expect(find.textContaining('Member No'), findsNothing);
+    expect(find.byKey(const Key('notificationBell')), findsNothing);
+    expect(find.byKey(const Key('nav-giving')), findsNothing);
+    await tester.scrollUntilVisible(find.text('Harvest Sunday'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.text('My pledges'), findsNothing);
+
+    // Each remaining tab opens its own page.
+    await tester.tap(find.byKey(const Key('nav-worship')));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorshipScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nav-church')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChurchScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nav-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('My account'), findsOneWidget);
+    expect(find.text('treasurer'), findsOneWidget);
+    expect(find.text('peter@example.test'), findsOneWidget);
+    expect(find.byKey(const Key('changePhoto')), findsNothing);
+    expect(find.byKey(const Key('editProfile')), findsNothing);
+    expect(find.byKey(const Key('openNotificationSettings')), findsNothing);
+    expect(find.text('Change password'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Menu').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Word for Today').hitTestable(), findsWidgets);
+    for (final label in ['My Notes', 'MY PLEDGES & SUPPORT', 'Notification settings', 'Edit profile']) {
+      expect(find.text(label, skipOffstage: false), findsNothing, reason: label);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a user without a member record resets a password, then confirms with the emailed code', (tester) async {
+    addTearDown(() => memberPassword = 'Member@123');
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.enterText(find.byKey(const Key('identifier')), 'treasurer');
+    await tester.ensureVisible(find.byKey(const Key('forgotPassword')));
+    await tester.tap(find.byKey(const Key('forgotPassword')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sendCode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('resetCode')), '123456');
+    await tester.enterText(find.byKey(const Key('resetNewPassword')), 'Staff@123');
+    await tester.enterText(find.byKey(const Key('resetConfirmPassword')), 'Staff@123');
+    await tester.ensureVisible(find.byKey(const Key('resetPassword')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resetPassword')));
+    await tester.pumpAndSettle();
+    expect(session.status, SessionStatus.signedOut);
+    await tester.enterText(find.byKey(const Key('loginCode')), '654321');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+    expect(session.status, SessionStatus.signedIn);
+    expect(find.byKey(const Key('loginCode')), findsNothing);
   });
 
   testWidgets('a leader with a temporary password creates their own after the emailed code', (tester) async {

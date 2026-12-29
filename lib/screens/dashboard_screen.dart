@@ -73,8 +73,10 @@ class DashboardScreen extends StatelessWidget {
               const SectionTitle('Upcoming programs'),
               if (programs.isEmpty) const EmptyNote(icon: Icons.event_busy, text: 'No upcoming programs.'),
               for (final p in programs) _ProgramCard(program: p),
-              SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
-              _PledgeSummary(pledges: pledges),
+              if (account.isMember) ...[
+                SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
+                _PledgeSummary(pledges: pledges),
+              ],
             ],
           );
         },
@@ -114,13 +116,13 @@ class _Welcome extends StatelessWidget {
                   formatDate(DateTime.now().toIso8601String(), 'EEEE, d MMMM'),
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
-                ...[
+                if (account.isMember || role.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      tag('Member No: ${asText(member['member_no'], '-')}'),
+                      if (account.isMember) tag('Member No: ${asText(member['member_no'], '-')}'),
                       if (role.isNotEmpty && role.toLowerCase() != 'member') tag(role),
                     ],
                   ),

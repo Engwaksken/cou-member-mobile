@@ -9,9 +9,10 @@ import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart' show FormAlert;
 import 'profile_screen.dart' show validateNewPassword;
+import 'verify_code_screen.dart';
 
-/// Resets a forgotten password: the member asks for a code sent to the phone and email on file,
-/// then enters the code and a new password. The member is signed in afterwards.
+/// Resets a forgotten password: the user asks for a code sent to the phone and email on file, then enters the
+/// code and a new password. Plain members are signed in afterwards; everyone else confirms with an emailed code.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key, this.identifier = ''});
 
@@ -62,7 +63,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _sendCode() async {
     if (_identifier.text.trim().isEmpty) {
-      setState(() => _error = 'Enter your member number or pledge number.');
+      setState(() => _error = 'Enter your member number, pledge number, username or email.');
       return;
     }
     await _run(() async {
@@ -86,9 +87,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         'new_password': _new.text,
         'confirm_password': _confirm.text,
       });
-      await session.signIn(identifier, _new.text);
+      final pending = await session.signIn(identifier, _new.text);
+      if (!mounted) return;
+      if (pending != null) {
+        await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => VerifyCodeScreen(pending: pending)));
+        return;
+      }
       // The home screen replaces sign-in underneath; close this page to show it.
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.of(context).popUntil((route) => route.isFirst);
     });
   }
 
@@ -111,7 +117,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(
-                  'Enter your member number or pledge number. We will send a 6-digit code '
+                  'Enter your member number, pledge number, username or email. We will send a 6-digit code '
                   'to the phone number and email the church has for you.',
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
@@ -121,11 +127,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               controller: _identifier,
               enabled: !_codeSent,
               autocorrect: false,
-              textCapitalization: TextCapitalization.characters,
+              keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _codeSent ? null : _sendCode(),
               decoration: const InputDecoration(
-                labelText: 'Member no or pledge no',
+                labelText: 'Member no, username or email',
                 hintText: 'e.g. P-001 or your website username',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
@@ -200,12 +206,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           _error = null;
                           _code.clear();
                         }),
-                child: const Text('Use a different number'),
+                child: const Text('Use different details'),
               ),
             ],
             const SizedBox(height: 16),
             Text(
-              'Your new password also applies to the church member website, and signs you out on other devices. '
+              'Your new password also applies to the church website, and signs you out on other devices. '
               'No phone or email on file? Ask the church office to reset your password.',
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),

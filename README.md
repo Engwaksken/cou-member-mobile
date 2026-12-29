@@ -1,9 +1,17 @@
 # COU Member App
 
-Flutter app for church members. Members sign in with their **member number or pledge number** and the same password they
-use on the church website. The first time, they use the starting password, confirm the phone number the church has for them
-and create their own password before anything else opens. Members who also hold another role (leaders, staff) enter a 6-digit
-code emailed to them.
+Flutter app for church members and the church's other website users (leaders, staff, admins).
+
+## Signing in
+- **Members** use their **member number or pledge number** (or username or email) and the same password they use on the
+  church website. The first time, they use the starting password, confirm the phone number the church has for them and
+  create their own password before anything else opens.
+- **Everyone else** with an active website login uses their website **username or email** and password, then enters a
+  6-digit code emailed to them. Members who also hold another role (leaders, staff) enter the code too.
+
+Users without a member record see Home, Word, Church and Profile (with change password). Pledges, notes, Amens, sending
+testimonies and prayer requests, prayer time, notifications and profile editing need a member record. There is no open
+registration: an administrator creates the login on the website.
 
 ## What members can do
 - **Home:** the Word for Today (verse, reflection and prayer) with the member's reading week ("Amen, I have read it"),
@@ -37,7 +45,7 @@ The app talks to the member API in the church website repository (`api/member/`)
    `prayer_reminders.sql` and `faith_growth.sql` from the same folder, in that order.
 
 Sign-in is locked for 15 minutes after 5 failed attempts for the same number (or 20 from one IP address).
-Reset codes expire after 15 minutes and allow 5 tries; a number can request 3 codes an hour (10 per IP address).
+Reset codes expire after 15 minutes and allow 5 tries; an account can request 3 codes an hour (10 per IP address).
 Sending codes uses the website's SMTP settings and the active `sms_settings` row. A reset signs the member out of the app
 on every device. Members with no phone or email on file still need the church office to reset their password.
 

@@ -9,7 +9,7 @@ import '../widgets/ui.dart';
 import 'forgot_password_screen.dart';
 import 'verify_code_screen.dart';
 
-/// Sign in with a member number or pledge number and the member's website password.
+/// Sign in with a member number, pledge number, username or email, and the website password.
 /// Accounts without a member record then enter a code emailed to them.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -95,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Text('Welcome', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Sign in with your member number or pledge number.', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text('Members, leaders and church staff all sign in here.', style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 20),
             if (notice != null && _error == null) FormAlert(text: notice, color: scheme.secondaryContainer),
             if (_error != null) FormAlert(text: _error!, color: scheme.errorContainer, icon: Icons.error_outline),
@@ -104,13 +104,13 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _identifier,
               textInputAction: TextInputAction.next,
               autocorrect: false,
-              textCapitalization: TextCapitalization.characters,
+              keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Member no or pledge no',
-                hintText: 'e.g. RCOU-2026-0001',
+                labelText: 'Member no, username or email',
+                hintText: 'e.g. RCOU-2026-0001 or your username',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your member number or pledge number.' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your member number, pledge number, username or email.' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(

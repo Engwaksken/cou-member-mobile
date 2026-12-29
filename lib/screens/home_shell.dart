@@ -18,6 +18,12 @@ import 'worship_screen.dart';
 /// Main areas of the app, in the order of the bottom navigation.
 enum Section { home, worship, giving, church, profile }
 
+/// Areas an account can open: pledges belong to a member record, so other users do not get them.
+List<Section> sectionsFor(Account account) => [
+      for (final s in Section.values)
+        if (s != Section.giving || account.isMember) s,
+    ];
+
 /// Main app with bottom navigation and a side menu. Tabs are created on first visit and then kept alive.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -80,8 +86,8 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    const sections = Section.values;
-    final index = sections.indexOf(_current);
+    final sections = sectionsFor(context.watch<Session>().account);
+    final index = sections.contains(_current) ? sections.indexOf(_current) : 0;
     return PrayerReminder(child: Scaffold(
       key: _scaffold,
       drawer: _Menu(open: _open, run: _run, current: _current),
@@ -175,7 +181,7 @@ class _Menu extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 18)),
                 const SizedBox(height: 2),
-                Text('Member No. ${asText(m['member_no'], '-')}', style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 13.5)),
+                if (account.isMember) Text('Member No. ${asText(m['member_no'], '-')}', style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 13.5)),
                 if (role.isNotEmpty && role.toLowerCase() != 'member') ...[
                   const SizedBox(height: 7),
                   DecoratedBox(
@@ -193,19 +199,23 @@ class _Menu extends StatelessWidget {
           item(Icons.home_outlined, 'Home', Section.home),
           heading('Word of God'),
           for (final (i, t) in WorshipScreen.tabs.indexed) item(t.icon, t.label, Section.worship, i),
-          action(Icons.edit_note, 'My Notes', () => const NotesScreen()),
-          heading('My pledges & support'),
-          for (final (i, t) in GivingScreen.tabs.indexed) item(t.icon, t.label, Section.giving, i),
+          if (account.isMember) ...[
+            action(Icons.edit_note, 'My Notes', () => const NotesScreen()),
+            heading('My pledges & support'),
+            for (final (i, t) in GivingScreen.tabs.indexed) item(t.icon, t.label, Section.giving, i),
+          ],
           heading('Church'),
           item(Icons.campaign_outlined, 'Announcements', Section.church, 0),
           item(Icons.event_outlined, 'Programs', Section.church, 1),
           item(Icons.health_and_safety_outlined, 'Health Tips', Section.church, 2),
           item(Icons.school_outlined, 'Education Tips', Section.church, 3),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 24, vertical: 10), child: Divider()),
-          action(Icons.notifications_outlined, 'Notifications', () => const NotificationsScreen()),
-          action(Icons.tune, 'Notification settings', () => const NotificationSettingsScreen()),
+          if (account.isMember) ...[
+            action(Icons.notifications_outlined, 'Notifications', () => const NotificationsScreen()),
+            action(Icons.tune, 'Notification settings', () => const NotificationSettingsScreen()),
+          ],
           item(Icons.person_outline, 'My Profile', Section.profile),
-          action(Icons.edit_outlined, 'Edit profile', () => const EditProfileScreen()),
+          if (account.isMember) action(Icons.edit_outlined, 'Edit profile', () => const EditProfileScreen()),
           action(Icons.lock_reset, 'Change password', () => const ChangePasswordScreen()),
           tile(ListTile(
             leading: Icon(Icons.logout, color: scheme.error),

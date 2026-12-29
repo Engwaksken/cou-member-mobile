@@ -113,12 +113,13 @@ class _NotificationCard extends StatelessWidget {
   }
 }
 
-/// Bell for app bars, with the unread count.
+/// Bell for app bars, with the unread count. Notifications belong to a member, so other users see nothing.
 class NotificationBell extends StatelessWidget {
   const NotificationBell({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (!context.watch<Session>().account.isMember) return const SizedBox.shrink();
     return ValueListenableBuilder<int>(
       valueListenable: unreadNotifications,
       builder: (context, unread, _) => IconButton(

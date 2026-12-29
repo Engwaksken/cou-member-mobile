@@ -8,8 +8,8 @@ import '../core/theme.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart' show FormAlert;
 
-/// Second step of a sign-in for members who also hold another role (leaders, staff, admins): the
-/// 6-digit code emailed to them.
+/// Second step of a sign-in for anyone who is not a plain member (leaders, staff, admins): the 6-digit code
+/// emailed to them, as on the website.
 class VerifyCodeScreen extends StatefulWidget {
   const VerifyCodeScreen({super.key, required this.pending});
 
@@ -109,7 +109,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
           TextButton(onPressed: _busy ? null : _resend, child: const Text('Send a new code')),
           const SizedBox(height: 8),
           Text(
-            'Members who also serve as leaders or staff confirm each new sign-in with a code sent to their email.',
+            'Leaders, staff and other church users confirm each new sign-in with a code sent to their email.',
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
           ),

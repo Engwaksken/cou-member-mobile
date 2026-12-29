@@ -35,6 +35,8 @@ class Account {
 
   final Map<String, dynamic> data;
 
+  /// False for website users (staff, leaders, admins) without a member record: they get the Word, church news and
+  /// their account, but no pledges, notes or notifications.
   /// Older servers send no account block; their sign-ins are always members.
   bool get isMember => data.isEmpty ? true : data['is_member'] == true;
 
@@ -46,7 +48,7 @@ class Account {
   bool get mustChangePassword => data['must_change_password'] == true;
 }
 
-/// A sign-in waiting for the code emailed to the member.
+/// A sign-in waiting for the code emailed to the user.
 class PendingSignIn {
   const PendingSignIn({required this.challenge, required this.maskedEmail, required this.message});
 
