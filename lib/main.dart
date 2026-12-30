@@ -24,6 +24,7 @@ void main() {
       Push.start(api);
       api.saveSongs();
     };
+  session.loadBranding();
   Push.onOpened = () => _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()));
   Push.onForeground = (title, body) => _messenger.currentState?.showSnackBar(SnackBar(
         content: Text(body.isEmpty ? title : '$title\n$body'),
@@ -42,13 +43,17 @@ class MemberApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
       value: session,
-      child: MaterialApp(
-        title: AppConfig.appName,
-        debugShowCheckedModeBanner: false,
-        navigatorKey: _navigator,
-        scaffoldMessengerKey: _messenger,
-        theme: buildAppTheme(),
-        home: const _Root(),
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (context, home) => MaterialApp(
+          title: AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _navigator,
+          scaffoldMessengerKey: _messenger,
+          theme: buildAppTheme(session.background, session.backgroundFade),
+          home: home,
+        ),
+        child: const _Root(),
       ),
     );
   }

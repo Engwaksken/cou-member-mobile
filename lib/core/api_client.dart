@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -106,6 +107,24 @@ class ApiClient {
       if (song is Map && '${song['id']}' == params['id']) return {'hymn': song, savedAtKey: songs[savedAtKey]};
     }
     return null;
+  }
+
+  static const _pictureKey = 'background_picture';
+
+  /// The picture at [url]: the copy on the phone when it is the same one, otherwise downloaded and kept for offline.
+  /// Null when it cannot be loaded.
+  Future<Uint8List?> picture(String url) async {
+    final saved = await offline?.read(_pictureKey);
+    if (saved != null && saved['url'] == url) return base64Decode('${saved['data']}');
+    try {
+      // No sign-in token: the picture is public.
+      final response = await _http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) return null;
+      await offline?.write(_pictureKey, {'url': url, 'data': base64Encode(response.bodyBytes)});
+      return response.bodyBytes;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Saves the profile that came with a sign-in, so the app knows the user offline straight away.

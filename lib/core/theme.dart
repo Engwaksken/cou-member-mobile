@@ -31,7 +31,7 @@ class AppRadius {
   static const button = 14.0;
 }
 
-ThemeData buildAppTheme() {
+ThemeData buildAppTheme([ImageProvider? background, double backgroundFade = .75]) {
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.purple,
     primary: AppColors.purple,
@@ -56,6 +56,7 @@ ThemeData buildAppTheme() {
   const buttonSize = Size(64, 52);
 
   return base.copyWith(
+    extensions: [BackgroundPicture(background, backgroundFade)],
     // The colour and graphics come from PageBackground, behind every page.
     scaffoldBackgroundColor: Colors.transparent,
     pageTransitionsTheme: BackgroundPageTransitions.theme,

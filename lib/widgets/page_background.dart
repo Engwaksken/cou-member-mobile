@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 
-/// Light church graphics behind every screen: sun rays, small crosses, and hills with a church.
+/// Light church graphics behind every screen: sun rays, small crosses, and hills with a church,
+/// or the picture an administrator uploaded for the app ([BackgroundPicture]).
 /// The same picture as the website's (assets/img/bg-*.svg there).
 class PageBackground extends StatelessWidget {
   const PageBackground({super.key, required this.child});
@@ -12,13 +13,57 @@ class PageBackground extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-        fit: StackFit.passthrough,
-        children: [
-          const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _BackgroundPainter()))),
-          child,
-        ],
-      );
+  Widget build(BuildContext context) {
+    final picture = Theme.of(context).extension<BackgroundPicture>();
+    const graphics = CustomPaint(painter: _BackgroundPainter(), size: Size.infinite);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(child: RepaintBoundary(child: picture?.image == null ? graphics : _uploaded(picture!, graphics))),
+        child,
+      ],
+    );
+  }
+}
+
+/// The uploaded picture under a veil of the background colour. A picture that cannot be opened gives [fallback].
+Widget _uploaded(BackgroundPicture picture, Widget fallback) => Image(
+  image: picture.image!,
+  fit: BoxFit.cover,
+  width: double.infinity,
+  height: double.infinity,
+  gaplessPlayback: true,
+  excludeFromSemantics: true,
+  errorBuilder: (context, error, stackTrace) => fallback,
+  frameBuilder: (context, child, frame, loadedAtOnce) => ColoredBox(
+    color: AppColors.background,
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(color: AppColors.background.withValues(alpha: picture.fade)),
+      child: child,
+    ),
+  ),
+);
+
+/// The administrator's background picture, carried by the theme so every page changes with it.
+@immutable
+class BackgroundPicture extends ThemeExtension<BackgroundPicture> {
+  const BackgroundPicture(this.image, this.fade);
+
+  final ImageProvider? image;
+  final double fade;
+
+  @override
+  BackgroundPicture copyWith({ImageProvider? image, double? fade}) => BackgroundPicture(image ?? this.image, fade ?? this.fade);
+
+  @override
+  BackgroundPicture lerp(BackgroundPicture? other, double t) => other == null || t < .5 ? this : other;
+
+  @override
+  bool operator ==(Object other) => other is BackgroundPicture && other.image == image && other.fade == fade;
+
+  @override
+  int get hashCode => Object.hash(image, fade);
 }
 
 class _BackgroundPainter extends CustomPainter {

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
@@ -91,6 +94,13 @@ class Session extends ChangeNotifier {
   String churchName = '';
   String logoUrl = '';
 
+  /// The background picture uploaded on the website, once it is on the phone; null for the standard graphics.
+  ImageProvider? background;
+
+  /// How much of the background colour covers that picture, from 0 (none) to 1.
+  double backgroundFade = .75;
+  String? _backgroundUrl;
+
   /// The starting password just typed, needed to replace it. Kept in memory only.
   String? _startingPassword;
 
@@ -107,6 +117,31 @@ class Session extends ChangeNotifier {
   String get displayName {
     final name = '${member['full_name'] ?? ''}'.trim();
     return name.isNotEmpty ? name : (account.fullName.isNotEmpty ? account.fullName : 'Friend');
+  }
+
+  /// Loads the background picture set in the website's site settings.
+  Future<void> loadBranding() async {
+    try {
+      final data = await api.get('branding');
+      await _loadBackground(asMap(data['church']));
+    } on ApiException catch (e) {
+      debugPrint('Could not load church branding: ${e.message}');
+    }
+  }
+
+  Future<void> _loadBackground(Map<String, dynamic> church) async {
+    final url = '${church['background_url'] ?? ''}'.trim();
+    backgroundFade = switch (church['background_fade']) { final num n => (n / 100).clamp(0, 1).toDouble(), _ => .75 };
+    if (url != _backgroundUrl) {
+      final bytes = url.isEmpty ? null : await api.picture(url);
+      if (url.isNotEmpty && bytes == null) return;
+      _backgroundUrl = url;
+      // Decoded no larger than a phone screen needs, whatever size was uploaded.
+      background = bytes == null
+          ? null
+          : ResizeImage(MemoryImage(bytes), width: 2400, height: 2400, policy: ResizeImagePolicy.fit);
+    }
+    notifyListeners();
   }
 
   /// Restores a saved sign-in, checking with the server that it is still valid.
@@ -288,6 +323,9 @@ class Session extends ChangeNotifier {
     }
     // Nothing saved for an earlier user may be shown to this one.
     await api.offline?.clear();
+    // That removed the background picture too: keep it on the phone again.
+    _backgroundUrl = null;
+    unawaited(loadBranding());
     _apply(data);
     if (!account.mustChangePassword) {
       await api.saveProfile({'member': data['member'], 'account': data['account'], 'church': data['church']});
