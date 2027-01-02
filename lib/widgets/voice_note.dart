@@ -17,10 +17,13 @@ typedef VoiceNote = ({Uint8List sound, int seconds});
 
 /// Records a voice note, which can be played back or deleted before it is sent.
 class VoiceNoteRecorder extends StatefulWidget {
-  const VoiceNoteRecorder({super.key, required this.voice, required this.maxSeconds, required this.onChanged, this.onRecording});
+  const VoiceNoteRecorder({super.key, required this.voice, required this.maxSeconds, required this.onChanged, this.onRecording, this.autoStart = false});
 
   final VoiceNotes voice;
   final int maxSeconds;
+
+  /// Start recording without waiting for a tap.
+  final bool autoStart;
 
   /// The finished recording, or null when it was deleted.
   final ValueChanged<VoiceNote?> onChanged;
@@ -48,6 +51,11 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder> {
     _lifecycle = AppLifecycleListener(onHide: () {
       if (_recording) _stop();
     });
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _start();
+      });
+    }
   }
 
   @override

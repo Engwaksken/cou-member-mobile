@@ -57,18 +57,23 @@ class TodayWordCard extends StatelessWidget {
               _Part('Think about it', verse['reflection']),
               _Part('Pray', verse['prayer_point']),
               const SizedBox(height: 18),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              ActionRow(
+                spacing: 6,
                 children: [
                   // With reading days set up, "Amen, I have read it" below does both.
                   if (week.isEmpty && asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
                   ShareButton(text: _shared, style: buttonStyle),
                   NoteButton(title: asText(verse['reference']), style: buttonStyle),
-                  if (onMore != null)
-                    OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
                 ],
               ),
+              if (onMore != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
+                  ),
+                ),
             ],
           ),
         ),
@@ -414,8 +419,7 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
               SelectableText(recording, style: const TextStyle(color: AppColors.purple)),
             ],
             const Divider(height: 24),
-            Wrap(
-              spacing: 8,
+            ActionRow(
               children: [
                 AmenButton(type: 'summary', itemKey: asText(s['id']), amen: s['amen']),
                 ShareButton(text: shared, subject: heading),

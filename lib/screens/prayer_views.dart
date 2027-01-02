@@ -112,10 +112,9 @@ class PrayerScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 10,
+            ActionRow(
+              alignment: Alignment.center,
+              spacing: 6,
               children: [
                 ShareButton(text: prayerText(prayer), subject: asText(prayer['title']), style: outlined),
                 NoteButton(title: asText(prayer['title']), style: outlined),
@@ -194,8 +193,7 @@ class _PrayersViewState extends State<PrayersView> {
                           const SizedBox(height: 10),
                           Text(asText(p['text']), maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, height: 1.55)),
                           const Divider(height: 24),
-                          Wrap(
-                            spacing: 8,
+                          ActionRow(
                             children: [
                               AmenButton(type: 'prayer', itemKey: asText(p['key']), amen: p['amen']),
                               ShareButton(text: prayerText(p), subject: asText(p['title'])),

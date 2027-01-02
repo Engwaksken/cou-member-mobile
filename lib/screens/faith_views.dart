@@ -91,8 +91,7 @@ class FaithCard extends StatelessWidget {
             TeachingList('Think about it', item['questions'], numbered: true),
             TeachingList('Pray', item['prayer_point']),
             const Divider(height: 24),
-            Wrap(
-              spacing: 8,
+            ActionRow(
               children: [
                 AmenButton(type: 'faith', itemKey: asText(item['id']), amen: item['amen']),
                 ShareButton(text: shared, subject: asText(item['title'])),
@@ -202,8 +201,9 @@ class _FellowshipViewState extends State<FellowshipView> {
 
   String get _kind => widget.testimonies ? 'testimony' : 'request';
 
-  Future<void> _write() async {
-    final sent = await showModalBottomSheet<String>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _FellowshipForm(testimony: widget.testimonies, voiceSeconds: _voiceSeconds));
+  /// Opens the form; with [record] the microphone starts straight away.
+  Future<void> _write({bool record = false}) async {
+    final sent = await showModalBottomSheet<String>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _FellowshipForm(testimony: widget.testimonies, voiceSeconds: _voiceSeconds, record: record));
     if (sent == null || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sent)));
     _viewKey.currentState?.reload();
@@ -224,6 +224,7 @@ class _FellowshipViewState extends State<FellowshipView> {
   Widget build(BuildContext context) {
     final api = context.read<Session>().api;
     final isMember = context.watch<Session>().account.isMember;
+    final hasVoice = context.read<Session>().voice != null;
     final testimonies = widget.testimonies;
     return RemoteView(
       key: _viewKey,
@@ -236,11 +237,27 @@ class _FellowshipViewState extends State<FellowshipView> {
           padding: const EdgeInsets.all(16),
           children: [
             if (isMember)
-              FilledButton.icon(
-                key: Key('write-$_kind'),
-                onPressed: _write,
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(testimonies ? 'Share your testimony' : 'Ask for prayer'),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: Key('write-$_kind'),
+                      onPressed: _write,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(testimonies ? 'Share your testimony' : 'Ask for prayer'),
+                    ),
+                  ),
+                  if (hasVoice && _voiceSeconds > 0) ...[
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      key: Key('record-$_kind'),
+                      tooltip: testimonies ? 'Record your testimony' : 'Record a prayer request',
+                      style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+                      onPressed: () => _write(record: true),
+                      icon: const Icon(Icons.mic),
+                    ),
+                  ],
+                ],
               ),
             if (mine.isNotEmpty) SectionTitle(testimonies ? 'My testimonies' : 'My requests'),
             for (final m in mine) _MineCard(kind: _kind, item: m, onSet: _set, canAnswer: !testimonies),
@@ -334,12 +351,15 @@ class _MineCard extends StatelessWidget {
 
 /// Writes or records a testimony or prayer request. Closes with the server's message once sent.
 class _FellowshipForm extends StatefulWidget {
-  const _FellowshipForm({required this.testimony, required this.voiceSeconds});
+  const _FellowshipForm({required this.testimony, required this.voiceSeconds, this.record = false});
 
   final bool testimony;
 
   /// Longest voice note that can be sent; 0 when only writing is possible.
   final int voiceSeconds;
+
+  /// Start recording as soon as the form opens.
+  final bool record;
 
   @override
   State<_FellowshipForm> createState() => _FellowshipFormState();
@@ -424,6 +444,7 @@ class _FellowshipFormState extends State<_FellowshipForm> {
             VoiceNoteRecorder(
               voice: session.voice!,
               maxSeconds: widget.voiceSeconds,
+              autoStart: widget.record,
               onChanged: (note) => setState(() => _voice = note),
               onRecording: (on) => setState(() => _recording = on),
             ),

@@ -7,7 +7,10 @@ import 'package:cou_member_app/core/session.dart';
 import 'package:cou_member_app/core/voice_notes.dart';
 import 'package:cou_member_app/main.dart';
 import 'package:cou_member_app/screens/church_screen.dart';
+import 'package:cou_member_app/screens/notes_screen.dart';
+import 'package:cou_member_app/screens/word_views.dart';
 import 'package:cou_member_app/screens/worship_screen.dart';
+import 'package:cou_member_app/widgets/share_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -997,6 +1000,44 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await tester.pumpAndSettle();
     expect(sentFellowship.single, {'kind': 'testimony', 'title': 'Thanks', 'body': 'In writing', 'show_name': false, 'share': false});
+  });
+
+  testWidgets('the microphone button starts recording straight away', (tester) async {
+    useTallScreen(tester);
+    takesVoice = true;
+    addTearDown(() => takesVoice = false);
+    final voice = FakeVoiceNotes();
+    final session = makeSession(savedToken: validToken, voice: voice);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Testimonies')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('record-testimony')));
+    await tester.pumpAndSettle();
+    expect(voice.recording, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('voice-stop')));
+    await tester.pumpAndSettle();
+    expect(find.text('Play voice note  0:01'), findsOneWidget);
+  });
+
+  testWidgets('Amen, Share and Note stay in one row on a small phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Pray')));
+    await tester.pumpAndSettle();
+    final row = find.byType(ActionRow).first;
+    final buttons = [for (final type in [AmenButton, ShareButton, NoteButton]) tester.getRect(find.descendant(of: row, matching: find.byType(type)))];
+    expect({for (final b in buttons) b.center.dy.round()}, hasLength(1));
+    expect(buttons[1].left - buttons[0].right, lessThan(4));
+    expect(buttons[2].left - buttons[1].right, lessThan(4));
+    expect(buttons.last.right, lessThanOrEqualTo(320));
   });
 
   testWidgets('recording is not offered until the website takes voice notes', (tester) async {

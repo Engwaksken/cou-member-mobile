@@ -18,6 +18,30 @@ Future<void> shareText(BuildContext context, String text, {String? subject}) asy
   }
 }
 
+/// Amen, Share and Note side by side, close together. On a narrow phone they shrink a little instead of wrapping.
+class ActionRow extends StatelessWidget {
+  const ActionRow({super.key, required this.children, this.spacing = 0, this.alignment = Alignment.centerLeft});
+
+  final List<Widget> children;
+  final double spacing;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    const compact = ButtonStyle(
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+      minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+    );
+    return TextButtonTheme(
+      data: TextButtonThemeData(style: compact.merge(TextButtonTheme.of(context).style)),
+      child: Align(
+        alignment: alignment,
+        child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, spacing: spacing, children: children)),
+      ),
+    );
+  }
+}
+
 /// Shares text through WhatsApp or any other app.
 class ShareButton extends StatelessWidget {
   const ShareButton({super.key, required this.text, this.subject, this.style});
