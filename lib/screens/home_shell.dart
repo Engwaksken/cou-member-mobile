@@ -8,6 +8,7 @@ import '../widgets/prayer_reminder.dart';
 import 'church_screen.dart';
 import 'dashboard_screen.dart';
 import 'edit_profile_screen.dart';
+import 'family_screen.dart';
 import 'giving_screen.dart';
 import 'notes_screen.dart';
 import 'notification_settings_screen.dart';
@@ -201,6 +202,15 @@ class _Menu extends StatelessWidget {
           for (final (i, t) in WorshipScreen.tabs.indexed) item(t.icon, t.label, Section.worship, i),
           if (account.isMember) ...[
             action(Icons.edit_note, 'My Notes', () => const NotesScreen()),
+            heading('My family & church'),
+            for (final (i, t) in FamilyScreen.tabsFor(account).indexed)
+              tile(ListTile(
+                leading: Icon(t.icon),
+                title: Text(t.label),
+                dense: true,
+                contentPadding: const EdgeInsets.only(left: 24, right: 16),
+                onTap: () => run((context) => Navigator.push(context, MaterialPageRoute(builder: (_) => FamilyScreen(initialTab: i)))),
+              )),
             heading('My pledges & support'),
             for (final (i, t) in GivingScreen.tabs.indexed) item(t.icon, t.label, Section.giving, i),
           ],

@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -23,12 +22,6 @@ class TodayWordCard extends StatelessWidget {
   final VoidCallback? onMore;
 
   String get _shared => '"${asText(verse['verse_text'])}" - ${asText(verse['reference'])} (${asText(verse['translation'])})';
-
-  Future<void> _copy(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: _shared));
-    messenger.showSnackBar(const SnackBar(content: Text('Verse copied. Paste it in a message to share it.')));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +64,6 @@ class TodayWordCard extends StatelessWidget {
                   // With reading days set up, "Amen, I have read it" below does both.
                   if (week.isEmpty && asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
                   ShareButton(text: _shared, style: buttonStyle),
-                  OutlinedButton.icon(key: const Key('copyVerse'), style: buttonStyle, onPressed: () => _copy(context), icon: const Icon(Icons.copy, size: 18), label: const Text('Copy')),
                   NoteButton(title: asText(verse['reference']), style: buttonStyle),
                   if (onMore != null)
                     OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
@@ -141,24 +133,6 @@ class _AmenButtonState extends State<AmenButton> {
           : OutlinedButton.icon(style: widget.style, onPressed: onPressed, icon: icon, label: label),
     );
   }
-}
-
-/// Copies text so it can be pasted into a message.
-class CopyButton extends StatelessWidget {
-  const CopyButton({super.key, required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-        icon: const Icon(Icons.copy, size: 18),
-        label: const Text('Copy'),
-        onPressed: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          await Clipboard.setData(ClipboardData(text: text));
-          messenger.showSnackBar(const SnackBar(content: Text('Copied. Paste it in a message to share it.')));
-        },
-      );
 }
 
 /// The days this week on which the member read the Word, and the button that says Amen and records today.
@@ -445,7 +419,6 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
               children: [
                 AmenButton(type: 'summary', itemKey: asText(s['id']), amen: s['amen']),
                 ShareButton(text: shared, subject: heading),
-                CopyButton(text: shared),
                 NoteButton(title: heading),
               ],
             ),

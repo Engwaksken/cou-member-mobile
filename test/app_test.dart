@@ -4,6 +4,7 @@ import 'package:cou_member_app/core/api_client.dart';
 import 'package:cou_member_app/core/fingerprint.dart';
 import 'package:cou_member_app/core/push.dart';
 import 'package:cou_member_app/core/session.dart';
+import 'package:cou_member_app/core/voice_notes.dart';
 import 'package:cou_member_app/main.dart';
 import 'package:cou_member_app/screens/church_screen.dart';
 import 'package:cou_member_app/screens/worship_screen.dart';
@@ -37,7 +38,7 @@ const leaderToken = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 const leaderChallenge = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 const leader = {'id': 2, 'member_no': 'RCOU-2026-0002', 'pledge_no': 'P-002', 'full_name': 'Lydia Leader'};
 const leaderAccount = {'user_id': 6, 'username': 'lydia', 'full_name': 'Lydia Leader', 'role': 'Zone Leader', 'is_member': true, 'is_staff': true, 'capabilities': ['member']};
-const memberAccount = {'user_id': 5, 'username': 'mary', 'full_name': 'Mary Member', 'role': 'member', 'is_member': true, 'is_staff': false, 'capabilities': ['member']};
+const memberAccount = {'user_id': 5, 'username': 'mary', 'full_name': 'Mary Member', 'role': 'member', 'is_member': true, 'is_staff': false, 'capabilities': ['member'], 'unions': ['mothers']};
 const staffProfile = {'id': 0, 'member_no': null, 'full_name': 'Peter Treasurer', 'email': 'peter@example.test', 'assigned_role': 'Treasurer', 'photo_url': null};
 const staffAccount = {
   'user_id': 9,
@@ -196,13 +197,23 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'items': [
           {'id': 3, 'title': 'God provided', 'body': 'I found work.', 'by': 'A church member', 'date': '2026-12-20', 'amen': {'count': 1, 'mine': false}},
         ],
+        if (takesVoice) ...{'voice': true, 'voice_max_seconds': 300},
         'mine': sentFellowship.isEmpty
             ? <Object>[]
             : [
-                {'id': 9, 'title': sentFellowship.last['title'], 'body': '', 'status': 'Pending', 'status_text': 'Sent to the church leaders', 'date': '2026-12-24', 'reply': '', 'share': false},
+                {'id': 9, 'title': sentFellowship.last['title'], 'body': '', 'status': 'Pending', 'status_text': 'Sent to the church leaders', 'date': '2026-12-24', 'reply': '', 'share': false, 'voice_seconds': sentFellowship.last.containsKey('voice') ? 3 : 0},
               ],
       }),
+    'fellowship_voice' => request.url.queryParameters['id'] == '9'
+        ? http.Response.bytes([7, 7, 7], 200, headers: {'content-type': 'audio/mp4'})
+        : json(404, {'success': false, 'message': 'That voice note is no longer available.'}),
+    'family_church' => json(200, {'success': true, 'items': familyRecords[request.url.queryParameters['section']] ?? <Object>[]}),
     'send_fellowship' => () {
+        if (request.headers['content-type']!.startsWith('multipart/')) {
+          final fields = {for (final m in RegExp(r'name="(\w+)"(?:; filename="[^"]*")?\r\n(?:content-[^\r]*\r\n)*\r\n(.*?)\r\n--', dotAll: true, caseSensitive: false).allMatches(latin1.decode(request.bodyBytes))) m[1]!: m[2]!};
+          sentFellowship.add(fields);
+          return json(200, {'success': true, 'message': 'Your request has reached the church leaders.'});
+        }
         sentFellowship.add(jsonDecode(request.body) as Map<String, dynamic>);
         return json(200, {'success': true, 'message': 'Your request has reached the church leaders.'});
       }(),
@@ -366,6 +377,60 @@ Map<String, dynamic> wordReading(bool readToday) => {
       ],
     };
 
+/// Whether the fake website takes voice notes, and its My Family & Church records.
+var takesVoice = false;
+const familyRecords = {
+  'baptism': [
+    {'baptism_no': 'B-9', 'candidate_name': 'Grace Child', 'baptism_type': 'Infant', 'baptism_date': '2026-04-05', 'fee_amount': '50000.00', 'amount_paid': '20000.00', 'payment_status': 'Partly paid', 'balance': 30000.0, 'certificate': 'Locked until the fee is paid'},
+  ],
+  'zones': [
+    {'zone_name': 'Kyebando Central', 'zone_code': 'KC', 'location': '', 'meeting_place': 'Church hall', 'meeting_day': 'Wednesday', 'meeting_time': '18:00:00', 'status': 'Active'},
+  ],
+  'mothers': [
+    {'mu_no': 'MU-4', 'join_date': '2020-01-10', 'status': 'Active'},
+  ],
+};
+
+class FakeVoiceNotes implements VoiceNotes {
+  String? problem;
+  bool recording = false;
+  int cancelled = 0;
+  final played = <List<int>>[];
+  void Function()? _done;
+
+  @override
+  Future<String?> start() async {
+    recording = problem == null;
+    return problem;
+  }
+
+  @override
+  Future<Uint8List?> stop() async {
+    recording = false;
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<void> cancel() async {
+    recording = false;
+    cancelled++;
+  }
+
+  @override
+  Future<void> play(Uint8List sound, void Function() onDone) async {
+    await stopPlaying();
+    played.add(sound);
+    _done = onDone;
+  }
+
+  @override
+  Future<void> stopPlaying() async {
+    final done = _done;
+    _done = null;
+    done?.call();
+  }
+}
+
 const signInLabel = 'Member no, username or email';
 
 class FakeFingerprint implements Fingerprint {
@@ -392,12 +457,12 @@ class FakeFingerprint implements Fingerprint {
   Future<void> writeOwner(String? value) async => owner = value;
 }
 
-Session makeSession({String? savedToken, bool expireToken = false, Fingerprint? fingerprint}) {
+Session makeSession({String? savedToken, bool expireToken = false, Fingerprint? fingerprint, VoiceNotes? voice}) {
   final api = ApiClient(
     baseUrl: 'https://example.test/api/member/',
     httpClient: MockClient((r) async => fakeApi(r, expireToken: expireToken)),
   );
-  return Session(api: api, store: MemoryTokenStore(savedToken), fingerprint: fingerprint);
+  return Session(api: api, store: MemoryTokenStore(savedToken), fingerprint: fingerprint, voice: voice);
 }
 
 final sentFellowship = <Map<String, dynamic>>[];
@@ -838,6 +903,149 @@ void main() {
     await tester.pumpAndSettle();
     expect(sentFellowship.single, {'kind': 'request', 'title': 'My exams', 'body': 'Please pray', 'show_name': false, 'share': false});
     expect(find.text('Sent to the church leaders · 24 Dec 2026'), findsOneWidget);
+  });
+
+  testWidgets('a member records, hears, and sends a voice note', (tester) async {
+    useTallScreen(tester);
+    sentFellowship.clear();
+    takesVoice = true;
+    addTearDown(() {
+      takesVoice = false;
+      sentFellowship.clear();
+    });
+    final voice = FakeVoiceNotes()..problem = 'Allow the microphone';
+    final session = makeSession(savedToken: validToken, voice: voice);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Testimonies')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('write-testimony')));
+    await tester.pumpAndSettle();
+
+    // Refused the microphone, then allowed it.
+    await tester.tap(find.byKey(const Key('voice-record')));
+    await tester.pumpAndSettle();
+    expect(find.text('Allow the microphone'), findsOneWidget);
+    voice.problem = null;
+    await tester.tap(find.byKey(const Key('voice-record')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('0:03 / 5:00'), findsOneWidget);
+    // It cannot be sent before the recording has ended.
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Send')).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('voice-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play voice note  0:03'));
+    await tester.pumpAndSettle();
+    expect(voice.played.single, [1, 2, 3]);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Write a short title, then write your message or record it.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('fellowship-title')), 'God healed me');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(sentFellowship.single, {'kind': 'testimony', 'title': 'God healed me', 'body': '', 'show_name': '', 'share': '', 'voice_seconds': '3', 'voice': '\x01\x02\x03'});
+
+    // What was sent can be played back from the server.
+    await tester.tap(find.text('Play voice note  0:03'));
+    await tester.pumpAndSettle();
+    expect(voice.played.last, [7, 7, 7]);
+    await tester.tap(find.text('Stop voice note  0:03'));
+    await tester.pumpAndSettle();
+    expect(find.text('Play voice note  0:03'), findsOneWidget);
+  });
+
+  testWidgets('closing the form stops the recording, and a deleted one is not sent', (tester) async {
+    useTallScreen(tester);
+    sentFellowship.clear();
+    takesVoice = true;
+    addTearDown(() {
+      takesVoice = false;
+      sentFellowship.clear();
+    });
+    final voice = FakeVoiceNotes();
+    final session = makeSession(savedToken: validToken, voice: voice);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Testimonies')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('write-testimony')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voice-record')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(voice.cancelled, 1);
+    expect(voice.recording, isFalse);
+
+    await tester.tap(find.byKey(const Key('write-testimony')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voice-record')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('voice-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voice-delete')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('fellowship-title')), 'Thanks');
+    await tester.enterText(find.byKey(const Key('fellowship-body')), 'In writing');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(sentFellowship.single, {'kind': 'testimony', 'title': 'Thanks', 'body': 'In writing', 'show_name': false, 'share': false});
+  });
+
+  testWidgets('recording is not offered until the website takes voice notes', (tester) async {
+    useTallScreen(tester);
+    final session = makeSession(savedToken: validToken, voice: FakeVoiceNotes());
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Testimonies')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('write-testimony')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fellowship-body')), findsOneWidget);
+    expect(find.byKey(const Key('voice-record')), findsNothing);
+  });
+
+  testWidgets('the menu opens My Family & Church records', (tester) async {
+    useTallScreen(tester);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    Future<void> openFromMenu(String label) async {
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.widgetWithText(ListTile, label), 100, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)));
+      await tester.ensureVisible(find.widgetWithText(ListTile, label));
+      await tester.pumpAndSettle();
+      expect(find.text("Fathers' Union"), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, label));
+      await tester.pumpAndSettle();
+    }
+
+    await openFromMenu('Baptism Register');
+    expect(find.text('My Family & Church'), findsOneWidget);
+    expect(find.text('Grace Child'), findsOneWidget);
+    expect(find.text('UGX 30,000'), findsOneWidget);
+    expect(find.text('Locked until the fee is paid'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Sunday School'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No Sunday School children'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await openFromMenu('Church Zones');
+    expect(find.text('Wednesday, 18:00'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await openFromMenu("Mothers' Union");
+    expect(find.text('MU-4'), findsOneWidget);
   });
 
   testWidgets('members see pledges, projects and events, never tithe or collections', (tester) async {

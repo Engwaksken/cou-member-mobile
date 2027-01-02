@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_client.dart';
 import 'fingerprint.dart';
 import 'format.dart';
+import 'voice_notes.dart';
 
 /// Where the sign-in token is kept between app launches.
 abstract class TokenStore {
@@ -43,6 +44,9 @@ class Account {
   /// Older servers send no account block; their sign-ins are always members.
   bool get isMember => data.isEmpty ? true : data['is_member'] == true;
 
+  /// Unions the member belongs to: `fathers`, `mothers`.
+  List<String> get unions => List<String>.from(data['unions'] as List? ?? const []);
+
   String get role => '${data['role'] ?? ''}'.trim();
   String get fullName => '${data['full_name'] ?? ''}'.trim();
   String get username => '${data['username'] ?? ''}'.trim();
@@ -62,13 +66,16 @@ class PendingSignIn {
 
 /// Signed-in state for the whole app.
 class Session extends ChangeNotifier {
-  Session({required this.api, required this.store, this.fingerprint}) {
+  Session({required this.api, required this.store, this.fingerprint, this.voice}) {
     api.onUnauthorized = _expire;
   }
 
   final ApiClient api;
   final TokenStore store;
   final Fingerprint? fingerprint;
+
+  /// Records and plays voice notes; null where the phone cannot.
+  final VoiceNotes? voice;
 
   /// Whether this phone can check a fingerprint, and whether the signed-in user turned it on.
   bool fingerprintAvailable = false;

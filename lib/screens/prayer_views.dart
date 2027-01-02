@@ -11,7 +11,7 @@ import 'notes_screen.dart';
 import 'notification_settings_screen.dart';
 import 'word_views.dart';
 
-/// A prayer as text to share or copy.
+/// A prayer as text to share.
 String prayerText(Map<String, dynamic> p) => [asText(p['title']), asText(p['text']), asText(p['reference'])].where((t) => t.isNotEmpty).join('\n\n');
 
 /// Icon and colour for a prayer category.
@@ -199,7 +199,6 @@ class _PrayersViewState extends State<PrayersView> {
                             children: [
                               AmenButton(type: 'prayer', itemKey: asText(p['key']), amen: p['amen']),
                               ShareButton(text: prayerText(p), subject: asText(p['title'])),
-                              CopyButton(text: prayerText(p)),
                               NoteButton(title: asText(p['title'])),
                             ],
                           ),

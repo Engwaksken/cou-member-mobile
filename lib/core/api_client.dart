@@ -37,7 +37,7 @@ class ApiClient {
   /// people's pledges are left out on purpose, so they are never kept on a phone.
   static const offlineActions = {
     'branding', 'me', 'dashboard', 'announcements', 'programs', 'tips', 'grow', 'fellowship', 'giving', 'pledges', 'notes',
-    'notifications', 'prayers', 'daily_word', 'service_summaries', 'order_of_service', 'hymns', 'hymn',
+    'notifications', 'family_church', 'prayers', 'daily_word', 'service_summaries', 'order_of_service', 'hymns', 'hymn',
   };
 
   /// Added to a page that came from the phone: when it was saved.
@@ -143,14 +143,24 @@ class ApiClient {
     return _send(() => _http.post(_uri(action), headers: _headers(json: true), body: jsonEncode(body)));
   }
 
-  /// Uploads one file as multipart form data under [field].
-  Future<Map<String, dynamic>> upload(String action, String field, List<int> bytes, String filename) {
+  /// Uploads one file as multipart form data under [field], with any other form [values].
+  Future<Map<String, dynamic>> upload(String action, String field, List<int> bytes, String filename,
+      {Map<String, String> values = const {}, Duration timeout = const Duration(seconds: 60)}) {
     return _send(() async {
       final request = http.MultipartRequest('POST', _uri(action))
         ..headers.addAll(_headers())
+        ..fields.addAll(values)
         ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
       return http.Response.fromStream(await _http.send(request));
-    }, timeout: const Duration(seconds: 60));
+    }, timeout: timeout);
+  }
+
+  /// Downloads a private file, such as a voice note. It is not kept for offline.
+  Future<Uint8List> download(String action, Map<String, String> params) async {
+    final response = await _reach(() => _http.get(_uri(action, params), headers: _headers()), const Duration(seconds: 90));
+    if (response.statusCode == 200 && !(response.headers['content-type'] ?? '').contains('json')) return response.bodyBytes;
+    _read(response);
+    throw ApiException('That could not be opened. Please try again.');
   }
 
   Uri _uri(String action, [Map<String, String> params = const {}]) {
@@ -166,10 +176,13 @@ class ApiClient {
         'X-Auth-Token': ?token,
       };
 
-  Future<Map<String, dynamic>> _send(Future<http.Response> Function() request, {Duration timeout = _timeout}) async {
-    final http.Response response;
+  Future<Map<String, dynamic>> _send(Future<http.Response> Function() request, {Duration timeout = _timeout}) async =>
+      _read(await _reach(request, timeout));
+
+  /// The server's answer, or an [ApiException] saying why it could not be reached.
+  Future<http.Response> _reach(Future<http.Response> Function() request, Duration timeout) async {
     try {
-      response = await request().timeout(timeout);
+      return await request().timeout(timeout);
     } on TimeoutException {
       throw ApiException('The church server took too long to respond. Please try again.');
     } on SocketException {
@@ -181,7 +194,10 @@ class ApiClient {
     } on IOException {
       throw ApiException('Could not reach the church server. Please try again.');
     }
+  }
 
+  /// The data in a JSON answer; throws the server's message when it refused.
+  Map<String, dynamic> _read(http.Response response) {
     Map<String, dynamic>? data;
     try {
       final decoded = jsonDecode(response.body);

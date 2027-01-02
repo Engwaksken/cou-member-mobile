@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/share_button.dart';
 import '../widgets/ui.dart';
+import '../widgets/voice_note.dart';
 import 'notes_screen.dart';
 import 'word_views.dart';
 
@@ -95,7 +96,6 @@ class FaithCard extends StatelessWidget {
               children: [
                 AmenButton(type: 'faith', itemKey: asText(item['id']), amen: item['amen']),
                 ShareButton(text: shared, subject: asText(item['title'])),
-                CopyButton(text: shared),
                 NoteButton(title: asText(item['title'])),
               ],
             ),
@@ -197,10 +197,13 @@ class FellowshipView extends StatefulWidget {
 class _FellowshipViewState extends State<FellowshipView> {
   final _viewKey = GlobalKey<RemoteViewState>();
 
+  /// Longest voice note the server accepts; 0 until it says that it takes them.
+  int _voiceSeconds = 0;
+
   String get _kind => widget.testimonies ? 'testimony' : 'request';
 
   Future<void> _write() async {
-    final sent = await showModalBottomSheet<String>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _FellowshipForm(testimony: widget.testimonies));
+    final sent = await showModalBottomSheet<String>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _FellowshipForm(testimony: widget.testimonies, voiceSeconds: _voiceSeconds));
     if (sent == null || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sent)));
     _viewKey.currentState?.reload();
@@ -228,6 +231,7 @@ class _FellowshipViewState extends State<FellowshipView> {
       builder: (context, data) {
         final items = List<Map<String, dynamic>>.from(data['items'] as List? ?? []);
         final mine = List<Map<String, dynamic>>.from(data['mine'] as List? ?? []);
+        _voiceSeconds = data['voice'] == true ? asDouble(data['voice_max_seconds']).round() : 0;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -239,7 +243,7 @@ class _FellowshipViewState extends State<FellowshipView> {
                 label: Text(testimonies ? 'Share your testimony' : 'Ask for prayer'),
               ),
             if (mine.isNotEmpty) SectionTitle(testimonies ? 'My testimonies' : 'My requests'),
-            for (final m in mine) _MineCard(item: m, onSet: _set, canAnswer: !testimonies),
+            for (final m in mine) _MineCard(kind: _kind, item: m, onSet: _set, canAnswer: !testimonies),
             SectionTitle(testimonies ? 'From our church' : 'Pray for one another'),
             if (items.isEmpty)
               EmptyNote(
@@ -261,8 +265,11 @@ class _FellowshipViewState extends State<FellowshipView> {
                           padding: EdgeInsets.only(top: 6),
                           child: Text('Answered. Thanks be to God!', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700)),
                         ),
-                      const SizedBox(height: 6),
-                      Text(asText(item['body']), style: const TextStyle(fontSize: 15.5, height: 1.6)),
+                      if (asText(item['body']).isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(asText(item['body']), style: const TextStyle(fontSize: 15.5, height: 1.6)),
+                      ],
+                      FellowshipVoice(kind: _kind, item: item),
                       const Divider(height: 24),
                       AmenButton(type: _kind, itemKey: asText(item['id']), amen: item['amen']),
                     ],
@@ -278,8 +285,9 @@ class _FellowshipViewState extends State<FellowshipView> {
 
 /// Something this member sent, with its status and a leader's reply.
 class _MineCard extends StatelessWidget {
-  const _MineCard({required this.item, required this.onSet, required this.canAnswer});
+  const _MineCard({required this.kind, required this.item, required this.onSet, required this.canAnswer});
 
+  final String kind;
   final Map<String, dynamic> item;
   final void Function(Map<String, dynamic> item, String status) onSet;
   final bool canAnswer;
@@ -308,6 +316,7 @@ class _MineCard extends StatelessWidget {
               ],
             ),
             Text('${asText(item['status_text'])} · ${formatDate(item['date'], 'd MMM y')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+            FellowshipVoice(kind: kind, item: item),
             if (reply.isNotEmpty)
               Container(
                 width: double.infinity,
@@ -323,11 +332,14 @@ class _MineCard extends StatelessWidget {
   }
 }
 
-/// Writes a testimony or prayer request. Closes with the server's message once sent.
+/// Writes or records a testimony or prayer request. Closes with the server's message once sent.
 class _FellowshipForm extends StatefulWidget {
-  const _FellowshipForm({required this.testimony});
+  const _FellowshipForm({required this.testimony, required this.voiceSeconds});
 
   final bool testimony;
+
+  /// Longest voice note that can be sent; 0 when only writing is possible.
+  final int voiceSeconds;
 
   @override
   State<_FellowshipForm> createState() => _FellowshipFormState();
@@ -336,6 +348,8 @@ class _FellowshipForm extends StatefulWidget {
 class _FellowshipFormState extends State<_FellowshipForm> {
   final _title = TextEditingController();
   final _body = TextEditingController();
+  VoiceNote? _voice;
+  bool _recording = false;
   bool _share = false;
   bool _showName = false;
   bool _sending = false;
@@ -348,23 +362,33 @@ class _FellowshipFormState extends State<_FellowshipForm> {
     super.dispose();
   }
 
+  bool _canRecord(Session session) => session.voice != null && widget.voiceSeconds > 0;
+
   Future<void> _send() async {
-    if (_title.text.trim().isEmpty || _body.text.trim().isEmpty) {
-      setState(() => _error = 'Write a short title and your message.');
+    final session = context.read<Session>();
+    final voice = _voice;
+    if (_title.text.trim().isEmpty || (_body.text.trim().isEmpty && voice == null)) {
+      setState(() => _error = _canRecord(session) ? 'Write a short title, then write your message or record it.' : 'Write a short title and your message.');
       return;
     }
     setState(() {
       _sending = true;
       _error = null;
     });
+    final kind = widget.testimony ? 'testimony' : 'request';
     try {
-      final result = await context.read<Session>().api.post('send_fellowship', {
-        'kind': widget.testimony ? 'testimony' : 'request',
-        'title': _title.text,
-        'body': _body.text,
-        'show_name': _showName,
-        'share': _share,
-      });
+      await session.voice?.stopPlaying();
+      final result = voice == null
+          ? await session.api.post('send_fellowship', {'kind': kind, 'title': _title.text, 'body': _body.text, 'show_name': _showName, 'share': _share})
+          : await session.api.upload('send_fellowship', 'voice', voice.sound, 'voice.m4a', timeout: const Duration(minutes: 3), values: {
+              'kind': kind,
+              'title': _title.text,
+              'body': _body.text,
+              // Form values are text, and the server reads an empty one as no.
+              'show_name': _showName ? '1' : '',
+              'share': _share ? '1' : '',
+              'voice_seconds': '${voice.seconds}',
+            });
       if (mounted) Navigator.pop(context, asText(result['message']));
     } catch (e) {
       if (!mounted) return;
@@ -377,6 +401,7 @@ class _FellowshipFormState extends State<_FellowshipForm> {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.read<Session>();
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -395,6 +420,15 @@ class _FellowshipFormState extends State<_FellowshipForm> {
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(labelText: widget.testimony ? 'What happened?' : 'What should we pray for?', alignLabelWithHint: true),
           ),
+          if (_canRecord(session)) ...[
+            VoiceNoteRecorder(
+              voice: session.voice!,
+              maxSeconds: widget.voiceSeconds,
+              onChanged: (note) => setState(() => _voice = note),
+              onRecording: (on) => setState(() => _recording = on),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (!widget.testimony)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -402,7 +436,7 @@ class _FellowshipFormState extends State<_FellowshipForm> {
               value: _share,
               onChanged: (v) => setState(() => _share = v ?? false),
               title: const Text("Put it on the church's prayer list"),
-              subtitle: const Text('Leave this empty and only the church leaders will read it.'),
+              subtitle: const Text('Leave this empty and only the church leaders will read or hear it.'),
             ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -416,7 +450,7 @@ class _FellowshipFormState extends State<_FellowshipForm> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          FilledButton(onPressed: _sending ? null : _send, child: Text(_sending ? 'Sending...' : 'Send')),
+          FilledButton(onPressed: _sending || _recording ? null : _send, child: Text(_sending ? 'Sending...' : 'Send')),
         ],
       ),
     );

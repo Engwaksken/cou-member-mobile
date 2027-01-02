@@ -8,6 +8,7 @@ import 'core/offline_store.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'core/voice_notes.dart';
 import 'screens/create_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
@@ -20,7 +21,7 @@ void main() {
   // Secure storage uses a platform channel, which needs the binding before runApp.
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, offline: FileOfflineStore());
-  final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint())..onSignedIn = () {
+  final session = Session(api: api, store: SecureTokenStore(), fingerprint: DeviceFingerprint(), voice: DeviceVoiceNotes())..onSignedIn = () {
       Push.start(api);
       api.saveSongs();
     };

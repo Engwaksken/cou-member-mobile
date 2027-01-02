@@ -70,6 +70,8 @@
 	<string>Take a profile photo for your church member profile.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a profile photo for your church member profile.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record a voice note for a testimony or prayer request.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Used to sign you in without typing your password.</string>
 </dict>
